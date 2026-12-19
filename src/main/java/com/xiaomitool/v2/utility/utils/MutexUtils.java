@@ -55,8 +55,10 @@ public class MutexUtils {
                 }
                 try {
                     Files.setAttribute(MUTEX_PATH, "dos:hidden", true);
-                } catch (IOException e) {
-                    Log.warn("Failed to hide mutex file: " + e.getMessage());
+                } catch (IOException | UnsupportedOperationException e) {
+                    // "dos:hidden" is a Windows-only attribute; on macOS/Linux it
+                    // is simply skipped (a dot-file is already hidden there).
+                    Log.debug("Failed to hide mutex file: " + e.getMessage());
                 }
             }
             FileChannel fileChannel;
@@ -68,8 +70,9 @@ public class MutexUtils {
             }
             try {
                 lock = fileChannel.tryLock();
-            } catch (IOException e) {
-                e.printStackTrace();
+            } catch (IOException | java.nio.channels.OverlappingFileLockException e) {
+                Log.warn("Mutex not available: " + e.getMessage());
+                return false;
             }
             if (lock == null) {
                 Log.warn("Mutex not available");

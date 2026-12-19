@@ -90,7 +90,12 @@ public class Debugger extends BufferedOutputStream {
 
     private static TreeSet<DatePath> getExistingLogsFiles() throws IOException {
         Supplier<TreeSet<DatePath>> supplier = () -> new TreeSet<>(Comparator.comparingLong(o -> o.date));
-        try (Stream<Path> files = Files.walk(ResourcesManager.getLogPath())) {
+        Path logDir = ResourcesManager.getLogPath();
+        if (!Files.isDirectory(logDir)) {
+            // No logs have been written yet: nothing to rotate.
+            return supplier.get();
+        }
+        try (Stream<Path> files = Files.walk(logDir)) {
             return files.filter(Files::isRegularFile).map(new Function<Path, DatePath>() {
                 @Override
                 public DatePath apply(Path path) {
@@ -108,7 +113,7 @@ public class Debugger extends BufferedOutputStream {
                         return null;
                     }
                 }
-            }).collect(Collectors.toCollection(supplier));
+            }).filter(java.util.Objects::nonNull).collect(Collectors.toCollection(supplier));
         }
     }
 
