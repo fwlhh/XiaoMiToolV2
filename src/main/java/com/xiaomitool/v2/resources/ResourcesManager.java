@@ -63,21 +63,19 @@ public class ResourcesManager {
         if (tmpPath == null) {
             String tmp = System.getProperty("java.io.tmpdir");
             if (StrUtils.isNullOrEmpty(tmp)) {
-                return getTmpPath();
+                return fallbackTmpPath();
             }
             Path p = Paths.get(tmp);
             if (!Files.exists(p)) {
-                return getTmpPath();
+                return fallbackTmpPath();
             }
-            tmpPath = p.resolve("xiaomitool2");
-            if (!Files.exists(tmpPath)) {
-                try {
-                    Files.createDirectories(tmpPath);
-                } catch (IOException e) {
-                    Log.error("Failed to create tmp directory");
-                    tmpPath = null;
-                    return getTmpPath();
-                }
+            Path dir = p.resolve("xiaomitool2");
+            try {
+                Files.createDirectories(dir);
+                return dir;
+            } catch (IOException e) {
+                Log.error("Failed to create tmp directory " + dir + ": " + e.getMessage());
+                return fallbackTmpPath();
             }
         }
         return tmpPath;
@@ -268,16 +266,34 @@ public class ResourcesManager {
         synchronized (TMP_DIR_SYNC) {
             if (tmpPath == null) {
                 Path p = getResourcesPath().resolve(TMP_DIR);
-                if (!Files.exists(p)) {
-                    try {
-                        Files.createDirectories(p);
-                    } catch (IOException e) {
-                        return getResourcesPath();
-                    }
+                try {
+                    Files.createDirectories(p);
+                    tmpPath = p;
+                } catch (IOException e) {
+                    // The installation directory is read-only (e.g. an .app
+                    // bundle or a shared install): use a per-user temp dir
+                    // instead of writing next to the application.
+                    tmpPath = fallbackTmpPath();
                 }
-                tmpPath = p;
             }
             return tmpPath;
+        }
+    }
+
+    /**
+     * Returns a writable per-user temporary directory used when the
+     * installation directory cannot be written to.
+     */
+    private static Path fallbackTmpPath() {
+        String tmp = System.getProperty("java.io.tmpdir");
+        Path base = (tmp == null || tmp.isEmpty()) ? Paths.get(System.getProperty("user.home"), ".xiaomitool") : Paths.get(tmp);
+        Path dir = base.resolve("xiaomitool2");
+        try {
+            Files.createDirectories(dir);
+            return dir;
+        } catch (IOException e) {
+            Log.error("Failed to create fallback tmp directory " + dir + ": " + e.getMessage());
+            return getResourcesPath();
         }
     }
 
