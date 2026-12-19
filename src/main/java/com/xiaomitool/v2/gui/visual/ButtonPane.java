@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.NotNull;
 import javafx.geometry.Pos;
@@ -80,6 +81,7 @@ public class ButtonPane extends VBox {
 
     public void setContentText(String text) {
         Text t = new Text(text);
+        t.setFill(Theme.TEXT);
         t.setFont(Font.font(16));
         t.setWrappingWidth(WindowManager.getContentWidth() - 150);
         t.setTextAlignment(TextAlignment.CENTER);
@@ -107,5 +109,8 @@ public class ButtonPane extends VBox {
 
     public void setContent(Node content) {
         this.contentPane.getChildren().add(content);
+        if (content != null) {
+            Theme.applyToNode(content);
+        }
     }
 }

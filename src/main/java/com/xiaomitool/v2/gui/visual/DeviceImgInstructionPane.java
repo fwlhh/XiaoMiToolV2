@@ -1,5 +1,6 @@
 package com.xiaomitool.v2.gui.visual;
 
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.deviceView.Animatable;
 import com.xiaomitool.v2.gui.deviceView.AnimatableDeviceView;
@@ -49,6 +50,7 @@ public class DeviceImgInstructionPane extends SidePane {
         nextButton = btns.get(1);
         prevButton.setDisable(true);
         instructionText = new Text();
+        instructionText.setFill(Theme.TEXT);
         instructionText.setWrappingWidth(400);
         instructionText.setFont(Font.font(15));
         instructionText.setTextAlignment(TextAlignment.CENTER);

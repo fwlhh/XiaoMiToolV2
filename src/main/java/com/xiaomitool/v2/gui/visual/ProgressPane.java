@@ -48,6 +48,9 @@ public class ProgressPane extends VBox {
         }
         content.getChildren().clear();
         content.getChildren().add(node);
+        if (node != null) {
+            Theme.applyToNode(node);
+        }
     }
 
     public void setProgress(Double value) {
@@ -69,6 +72,9 @@ public class ProgressPane extends VBox {
         }
         overBar.getChildren().clear();
         overBar.getChildren().add(node);
+        if (node != null) {
+            Theme.applyToNode(node);
+        }
     }
 
     public static class DefProgressPane extends ProgressPane {
@@ -166,6 +172,7 @@ public class ProgressPane extends VBox {
 
         public void setContentText(String msg) {
             Text text = new Text(msg);
+            text.setFill(Theme.TEXT);
             text.setTextAlignment(TextAlignment.CENTER);
             text.setFont(Font.font(17));
             text.setWrappingWidth(WindowManager.getContentWidth());

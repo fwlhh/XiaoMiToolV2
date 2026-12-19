@@ -58,6 +58,7 @@ public class SettingsController extends DefaultController {
         if (feedbackPopup == null) {
             feedbackPopup = new PopupWindow(500, 400);
             Text title = new Text(LRes.SEND_FEEDBACK.toString());
+            title.setFill(com.xiaomitool.v2.gui.theme.Theme.TEXT);
             title.setFont(Font.font(20));
             TextArea textArea = new TextArea();
             textArea.setPrefHeight(180);
@@ -193,9 +194,7 @@ public class SettingsController extends DefaultController {
         }
         TEXT_DOWNLOAD.setText(ddir);
         TEXT_EXTRACT.setText(edir);
-        String saveSession = SettingsUtils.getOpt(SettingsUtils.PREF_SAVE_SESSION);
-        boolean bool = "true".equalsIgnoreCase(saveSession);
-        CHECK_SAVE_LOGIN.setSelected(bool);
+        CHECK_SAVE_LOGIN.setSelected(SettingsUtils.isSessionPersistenceEnabled());
     }
 
     private void initOnClick() {
@@ -281,8 +280,7 @@ public class SettingsController extends DefaultController {
         CHECK_SAVE_LOGIN.setOnAction(new EventHandler<ActionEvent>() {
             @Override
             public void handle(ActionEvent event) {
-                String val = CHECK_SAVE_LOGIN.isSelected() ? "true" : "false";
-                SettingsUtils.saveOpt(SettingsUtils.PREF_SAVE_SESSION, val);
+                SettingsUtils.setSessionPersistenceEnabled(CHECK_SAVE_LOGIN.isSelected());
             }
         });
         BUTTON_FEEDBACK.setOnAction(new EventHandler<ActionEvent>() {
@@ -295,6 +293,7 @@ public class SettingsController extends DefaultController {
             @Override
             public void handle(ActionEvent event) {
                 SettingsUtils.unset(SettingsUtils.PREF_SAVE_SESSION);
+                CHECK_SAVE_LOGIN.setSelected(true);
                 SettingsUtils.unset(SettingsUtils.PREF_DOWNLOAD_DIR);
                 SettingsUtils.unset(SettingsUtils.PREF_EXTRACT_DIR);
                 String dp, ep;

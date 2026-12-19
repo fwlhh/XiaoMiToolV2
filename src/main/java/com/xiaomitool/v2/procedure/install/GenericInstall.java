@@ -30,7 +30,6 @@ import com.xiaomitool.v2.utility.utils.StrUtils;
 import com.xiaomitool.v2.xiaomi.miuithings.UnlockStatus;
 import javafx.geometry.Pos;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
@@ -149,7 +148,7 @@ public class GenericInstall {
                 ButtonPane buttonPane = new ButtonPane(LRes.EXIT_TOOL);
                 Text text = new Text(LRes.DONATE_THANKS_TEXT.toString());
                 text.setFont(Font.font(16));
-                text.setFill(Color.rgb(0, 51, 0));
+                text.setFill(com.xiaomitool.v2.gui.theme.Theme.TEXT);
                 text.setTextAlignment(TextAlignment.CENTER);
                 text.setWrappingWidth(WindowManager.getContentWidth() - 150);
                 SmilePane smilePane = new SmilePane(200);

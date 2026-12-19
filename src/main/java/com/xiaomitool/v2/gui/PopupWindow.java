@@ -114,6 +114,7 @@ public class PopupWindow {
 
         public ImageTextPopup(String text, Icon icon, @Nullable Double fontSize, @Nullable Double width) {
             Text t = new Text(text);
+            t.setFill(com.xiaomitool.v2.gui.theme.Theme.TEXT);
             if (width == null || width == 0) {
                 width = 300d;
             }

@@ -67,6 +67,7 @@ public class TextScrollPane extends StackPane {
 
     private Label buildTitle(String title) {
         Label label = new Label(title);
+        label.setTextFill(Theme.TEXT);
         label.setFont(Font.font(null, FontWeight.SEMI_BOLD, 20));
         label.setPrefHeight(40);
         label.setTextAlignment(TextAlignment.CENTER);

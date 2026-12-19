@@ -53,7 +53,7 @@
                     </children>
                 </StackPane>
                 <Hyperlink fx:id="WHY_LOGIN" alignment="CENTER" prefHeight="30.0" prefWidth="602.0"
-                           style="-fx-border-color: transparent;" text="Why login"/>
+                           style="-fx-border-color: transparent;" text="Why login" textFill="#FF8A3D"/>
             </children>
         </VBox>
     </children>
