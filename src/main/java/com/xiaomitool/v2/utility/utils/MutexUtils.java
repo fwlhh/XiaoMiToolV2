@@ -53,13 +53,15 @@ public class MutexUtils {
                     Log.error("Failed to create mutex file: " + e.getMessage());
                     return true;
                 }
-                try {
-                    Files.setAttribute(MUTEX_PATH, "dos:hidden", true);
-                } catch (IOException | UnsupportedOperationException e) {
-                    // "dos:hidden" is a Windows-only attribute; on macOS/Linux it
-                    // is simply skipped (a dot-file is already hidden there).
-                    Log.debug("Failed to hide mutex file: " + e.getMessage());
+                if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
+                    try {
+                        Files.setAttribute(MUTEX_PATH, "dos:hidden", true);
+                    } catch (IOException e) {
+                        Log.warn("Failed to hide mutex file: " + e.getMessage());
+                    }
                 }
+                // On macOS/Linux a dot-file is already hidden; "dos:hidden" is
+                // Windows-only and throws UnsupportedOperationException there.
             }
             FileChannel fileChannel;
             try {
