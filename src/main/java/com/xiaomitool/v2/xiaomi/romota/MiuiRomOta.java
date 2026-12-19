@@ -23,7 +23,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 public class MiuiRomOta {
     private static final String OTA_FILENAME = "filename";
@@ -33,6 +36,11 @@ public class MiuiRomOta {
     private static final String OTA_TOKEN = "Validate";
     private static final String OTA_BRANCH = "branch";
     private static final String OTA_DESCRIPTION_URL = "descriptionUrl";
+    private static final String TRACKER_BASE_URL = "https://raw.githubusercontent.com/XiaomiFirmwareUpdater/miui-updates-tracker/master/data";
+    private static final String TRACKER_LATEST_URL = TRACKER_BASE_URL + "/latest.yml";
+    private static final String TRACKER_DEVICES_URL = TRACKER_BASE_URL + "/devices.yml";
+    private static final String[] REGION_SUFFIXES = {"_eea_global", "_ru_global", "_in_global", "_in_rf_global", "_global"};
+    private static Map<String, TrackerEntry> trackerLatestCache = null;
 
     public static @NotNull
     HashMap<Kind, MiuiZipRom> otaV3_request(RequestParams params) throws XiaomiProcedureException, CustomHttpException {
@@ -191,29 +199,28 @@ public class MiuiRomOta {
         String region = params.getFastbootRegion();
         String n = params.getCarrier();
         String lang = params.getLanguage();
-        String url = String.format("http://update.miui.com/updates/miota-fullrom.php?d=%s&b=%s&r=%s&n=%s&l=%s", device, branch.getCode(), region, n, lang);
-        String result;
-        result = EasyHttp.get(url).getBody();
-        Log.info("OTA Fastboot response: " + result);
-        JSONObject json, jsonrom;
-        MiuiTgzRom rom;
+        String url = String.format("https://update.miui.com/updates/miota-fullrom.php?d=%s&b=%s&r=%s&n=%s&l=%s", device, branch.getCode(), region, n, lang);
+        String result = null;
         try {
-            json = new JSONObject(result);
-            jsonrom = json.getJSONObject("LatestFullRom");
-            rom = parseTgzRomFromJson(jsonrom, Kind.LATEST, params.getSpecie());
+            result = EasyHttp.get(url).getBody();
+            Log.info("OTA Fastboot response: " + result);
+            JSONObject json = new JSONObject(result);
+            JSONObject jsonrom = json.getJSONObject("LatestFullRom");
+            MiuiTgzRom rom = parseTgzRomFromJson(jsonrom, Kind.LATEST, params.getSpecie());
+            Mirrors mirrors = new Mirrors();
+            try {
+                JSONArray array = json.getJSONArray(Mirrors.DEFAULT_MIRROR_ENTRY);
+                mirrors.setFromJson(array);
+            } catch (Exception e) {
+                Log.warn("Failed to parse mirrors in rom response");
+            }
+            rom.setMirrors(mirrors);
+            rom.setBranch(params.getBranch());
+            return rom;
         } catch (Exception e) {
-            throw new XiaomiProcedureException("[latestFastboot_request] Failed to parse json: " + e.getMessage());
+            Log.warn("[latestFastboot_request] Official endpoint failed, falling back to tracker: " + e.getMessage());
+            return trackerLatestFastboot(params);
         }
-        Mirrors mirrors = new Mirrors();
-        try {
-            JSONArray array = json.getJSONArray(Mirrors.DEFAULT_MIRROR_ENTRY);
-            mirrors.setFromJson(array);
-        } catch (Exception e) {
-            Log.warn("Failed to parse mirrors in rom response");
-        }
-        rom.setMirrors(mirrors);
-        rom.setBranch(params.getBranch());
-        return rom;
     }
 
     public static MiuiZipRom latestRecovery_request(RequestParams params) throws XiaomiProcedureException, CustomHttpException {
@@ -228,27 +235,30 @@ public class MiuiRomOta {
         String branch = Branch.STABLE.equals(b) ? "1" : "0";
         String url = "https://update.miui.com/updates/v1/latestverinfo.php";
         EasyResponse response;
-        response = new MiuiSaltedRequest(salt).url(url).field("sid", "miassistant").field("d", device).field("c", codebase).field("f", branch).exec();
-        String body = response.getBody();
-        Log.info("OTA Recovery response: " + body);
-        JSONObject obj;
+        String body = null;
         try {
-            obj = new JSONObject(body);
-        } catch (JSONException e) {
-            throw new XiaomiProcedureException("[latestRecovery_request] Json parsing failed: " + e.getMessage());
-        }
-        int code = obj.optInt("code", 0);
-        if (code == 0) {
-            throw new XiaomiProcedureException("[latestRecovery_request] Invalid return code from json: zero or not present");
-        }
-        String downloadLink = obj.optString("data", null);
-        if (downloadLink == null) {
-            throw new XiaomiProcedureException("[latestRecovery_request] Missing response data in json");
-        }
-        try {
-            return new MiuiZipRom(downloadLink, params.getSpecie());
-        } catch (RomException e) {
-            throw new XiaomiProcedureException("[latestRecovery_request] Returned download url is malformed or not recognized");
+            response = new MiuiSaltedRequest(salt).url(url).field("sid", "miassistant").field("d", device).field("c", codebase).field("f", branch).exec();
+            body = response.getBody();
+            Log.info("OTA Recovery response: " + body);
+            JSONObject obj = new JSONObject(body);
+            int code = obj.optInt("code", 0);
+            if (code == 0) {
+                throw new XiaomiProcedureException("[latestRecovery_request] Invalid return code from json: zero or not present");
+            }
+            String downloadLink = obj.optString("data", null);
+            if (downloadLink == null) {
+                throw new XiaomiProcedureException("[latestRecovery_request] Missing response data in json");
+            }
+            try {
+                return new MiuiZipRom(downloadLink, params.getSpecie());
+            } catch (RomException e) {
+                throw new XiaomiProcedureException("[latestRecovery_request] Returned download url is malformed or not recognized");
+            }
+        } catch (XiaomiProcedureException e) {
+            throw e;
+        } catch (Exception e) {
+            Log.warn("[latestRecovery_request] Official endpoint failed, falling back to tracker: " + e.getMessage());
+            return trackerLatestRecovery(params);
         }
     }
 
@@ -257,38 +267,213 @@ public class MiuiRomOta {
         Branch branch = params.getBranch();
         String region = params.getFastbootRegion();
         String n = params.getCarrier();
-        String url = String.format("https://update.miui.com/updates/v1/fullromdownload.php?d=%s&b=%s&r=%s&n=%s", device, branch.getCode(), region, n), dl;
-        dl = InetUtils.getRedirectUrl(url, "http://en.miui.com/a-234.html");
-        Log.info("OTA Fastboot2 response: " + dl);
-        if (dl == null) {
-            throw new XiaomiProcedureException("[latestFastboot2_request] Null redirect url for " + url);
-        }
-        if (!XiaomiUtilities.isFastbootFile(dl)) {
-            throw new XiaomiProcedureException("[latestFastboot2_request] Redirect url is not a fastboot file");
-        }
+        String url = String.format("https://update.miui.com/updates/v1/fullromdownload.php?d=%s&b=%s&r=%s&n=%s", device, branch.getCode(), region, n);
+        String dl = null;
         try {
+            dl = InetUtils.getRedirectUrl(url, "https://en.miui.com/a-234.html");
+            Log.info("OTA Fastboot2 response: " + dl);
+            if (dl == null) {
+                throw new XiaomiProcedureException("[latestFastboot2_request] Null redirect url for " + url);
+            }
+            if (!XiaomiUtilities.isFastbootFile(dl)) {
+                throw new XiaomiProcedureException("[latestFastboot2_request] Redirect url is not a fastboot file");
+            }
             return new MiuiTgzRom(dl, params.getSpecie());
         } catch (RomException e) {
             throw new XiaomiProcedureException("[latestFastboot2_request] Returned download url is malformed or not recognized");
+        } catch (XiaomiProcedureException e) {
+            Log.warn("[latestFastboot2_request] Official endpoint failed, falling back to tracker: " + e.getMessage());
+            return trackerLatestFastboot(params);
         }
     }
 
     public static JSONObject deviceNames_request() throws XiaomiProcedureException, CustomHttpException {
         String salt = "ZjYyYWIxYzNhM2I=";
         String url = "https://update.miui.com/updates/v1/devinfo.php";
-        EasyResponse response;
-        response = new MiuiSaltedRequest(salt).url(url).field("sid", "miassistant").field("t", "1001").exec();
-        String body = response.getBody();
-        JSONObject obj;
         try {
-            obj = new JSONObject(body);
+            EasyResponse response = new MiuiSaltedRequest(salt).url(url).field("sid", "miassistant").field("t", "1001").exec();
+            JSONObject obj = new JSONObject(response.getBody());
             int code = obj.optInt("code", 0);
-            if (code == 0) {
-                throw new XiaomiProcedureException("Invalid codename api result code: " + code);
+            if (code != 0) {
+                return obj.getJSONObject("data");
             }
-            return obj.getJSONObject("data");
-        } catch (JSONException e) {
-            throw new XiaomiProcedureException("[deviceNames_request] Json parsing failed: " + e.getMessage());
+            Log.warn("[deviceNames_request] Official endpoint returned an empty result, falling back to tracker");
+        } catch (Exception e) {
+            Log.warn("[deviceNames_request] Official endpoint failed, falling back to tracker: " + e.getMessage());
+        }
+        return trackerDeviceNames();
+    }
+
+    private static JSONObject trackerDeviceNames() throws XiaomiProcedureException, CustomHttpException {
+        EasyResponse response = EasyHttp.get(TRACKER_DEVICES_URL);
+        if (!response.isAllRight()) {
+            throw new XiaomiProcedureException("[deviceNames_request] Failed to retrieve device list from tracker");
+        }
+        JSONObject result = new JSONObject();
+        String codename = null;
+        for (String line : response.getBody().split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.endsWith(":") && !trimmed.startsWith("-")) {
+                codename = trimmed.substring(0, trimmed.length() - 1).trim();
+                continue;
+            }
+            if (codename == null || !trimmed.startsWith("-")) {
+                continue;
+            }
+            String value = trimmed.substring(1).trim();
+            if (!result.has(codename)) {
+                JSONObject entry = new JSONObject();
+                entry.put("display_name_en", value);
+                entry.put("display_name", value);
+                result.put(codename, entry);
+            }
+        }
+        if (result.length() == 0) {
+            throw new XiaomiProcedureException("[deviceNames_request] Empty device list from tracker");
+        }
+        return result;
+    }
+
+    private static MiuiTgzRom trackerLatestFastboot(RequestParams params) throws XiaomiProcedureException {
+        try {
+            TrackerEntry entry = findTrackerEntry(params, false);
+            MiuiTgzRom rom = new MiuiTgzRom(entry.link, params.getSpecie());
+            if (entry.md5 != null && !entry.md5.isEmpty() && !"null".equals(entry.md5)) {
+                rom.setMd5(entry.md5);
+            }
+            rom.setBranch(params.getBranch());
+            return rom;
+        } catch (RomException e) {
+            throw new XiaomiProcedureException("[trackerLatestFastboot] Invalid tracker link: " + e.getMessage());
+        }
+    }
+
+    private static MiuiZipRom trackerLatestRecovery(RequestParams params) throws XiaomiProcedureException {
+        try {
+            TrackerEntry entry = findTrackerEntry(params, true);
+            MiuiZipRom rom = new MiuiZipRom(entry.link, params.getSpecie());
+            if (entry.md5 != null && !entry.md5.isEmpty() && !"null".equals(entry.md5)) {
+                rom.setMd5(entry.md5);
+            }
+            rom.setBranch(params.getBranch());
+            return rom;
+        } catch (RomException e) {
+            throw new XiaomiProcedureException("[trackerLatestRecovery] Invalid tracker link: " + e.getMessage());
+        }
+    }
+
+    private static TrackerEntry findTrackerEntry(RequestParams params, boolean recovery) throws XiaomiProcedureException {
+        Map<String, TrackerEntry> entries = trackerLatest();
+        String wantedMethod = recovery ? "Recovery" : "Fastboot";
+        String wantedBranch = Branch.STABLE.equals(params.getBranch()) ? "Stable" : "Weekly";
+        List<String> candidates = new ArrayList<>();
+        String modDevice = params.getModDevice();
+        candidates.add(modDevice);
+        String stripped = XiaomiUtilities.stripCodename(params.getDevice());
+        if (stripped != null) {
+            String suffix = modDevice != null && modDevice.length() > stripped.length() ? modDevice.substring(stripped.length()) : "";
+            if (!suffix.isEmpty()) {
+                candidates.add(stripped + suffix);
+            }
+            candidates.add(stripped);
+            for (String extra : REGION_SUFFIXES) {
+                candidates.add(stripped + extra);
+            }
+        }
+        for (String candidate : candidates) {
+            TrackerEntry entry = entries.get(trackerKey(candidate, wantedBranch, wantedMethod));
+            if (entry != null) {
+                return entry;
+            }
+        }
+        throw new XiaomiProcedureException("[tracker] No " + wantedMethod + " ROM found for " + modDevice + " (" + wantedBranch + ")");
+    }
+
+    private static String trackerKey(String codename, String branch, String method) {
+        return codename + "|" + branch + "|" + method;
+    }
+
+    private static synchronized Map<String, TrackerEntry> trackerLatest() throws XiaomiProcedureException {
+        if (trackerLatestCache != null) {
+            return trackerLatestCache;
+        }
+        EasyResponse response;
+        try {
+            response = EasyHttp.get(TRACKER_LATEST_URL);
+        } catch (CustomHttpException e) {
+            throw new XiaomiProcedureException("[tracker] Failed to retrieve latest ROM list: " + e.getMessage());
+        }
+        if (!response.isAllRight()) {
+            throw new XiaomiProcedureException("[tracker] Failed to retrieve latest ROM list");
+        }
+        Map<String, TrackerEntry> result = new HashMap<>();
+        JSONObject current = null;
+        for (String line : response.getBody().split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.startsWith("- ")) {
+                addTrackerEntry(result, current);
+                current = new JSONObject();
+                trimmed = trimmed.substring(2).trim();
+            }
+            if (current == null) {
+                continue;
+            }
+            int sep = trimmed.indexOf(':');
+            if (sep <= 0) {
+                continue;
+            }
+            String key = trimmed.substring(0, sep).trim();
+            String value = trimmed.substring(sep + 1).trim();
+            if (value.length() >= 2 && ((value.startsWith("'") && value.endsWith("'")) || (value.startsWith("\"") && value.endsWith("\"")))) {
+                value = value.substring(1, value.length() - 1);
+            }
+            current.put(key, value);
+        }
+        addTrackerEntry(result, current);
+        if (result.isEmpty()) {
+            throw new XiaomiProcedureException("[tracker] Empty latest ROM list");
+        }
+        trackerLatestCache = result;
+        return result;
+    }
+
+    private static void addTrackerEntry(Map<String, TrackerEntry> result, JSONObject json) {
+        if (json == null) {
+            return;
+        }
+        String codename = json.optString("codename", "");
+        String branch = json.optString("branch", "");
+        String method = json.optString("method", "");
+        String link = json.optString("link", "");
+        String version = json.optString("version", "");
+        if (codename.isEmpty() || branch.isEmpty() || method.isEmpty() || link.isEmpty() || version.isEmpty()) {
+            return;
+        }
+        String date = json.optString("date", "");
+        String key = trackerKey(codename, branch, method);
+        TrackerEntry existing = result.get(key);
+        if (existing == null || date.compareTo(existing.date) > 0) {
+            result.put(key, new TrackerEntry(codename, branch, method, link, version, json.optString("md5", ""), date));
+        }
+    }
+
+    private static class TrackerEntry {
+        final String codename, branch, method, link, version, md5, date;
+
+        TrackerEntry(String codename, String branch, String method, String link, String version, String md5, String date) {
+            this.codename = codename;
+            this.branch = branch;
+            this.method = method;
+            this.link = link;
+            this.version = version;
+            this.md5 = md5;
+            this.date = date;
         }
     }
 }

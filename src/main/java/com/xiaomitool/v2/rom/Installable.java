@@ -128,6 +128,10 @@ public abstract class Installable extends CommandClass implements Choiceable, In
         this.downloadFilename = filename;
     }
 
+    public void setMd5(String md5) {
+        this.md5 = md5;
+    }
+
     protected Object downloadInternal(UpdateListener listener) throws Exception {
         if (getDownloadUrl() == null) {
             throw new RomException("Missing download url");
