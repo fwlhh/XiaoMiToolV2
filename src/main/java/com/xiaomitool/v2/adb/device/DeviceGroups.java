@@ -18,7 +18,7 @@ public class DeviceGroups {
     private static final HashSet<String> RECOVERY_SAFE = getRecoverySafeDevices();
     private static final HashSet<String> BIREGION_DEVICES = getBiRegionDevices();
     private static final HashSet<String> ADD_EEA_REGION_DEVICES = new HashSet<>();
-    private static final Pattern CODENAME_STRIPPER = Pattern.compile("^([a-z]+(_xhdpi|_sprout)?)((_[a-z]+)*_global)*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CODENAME_STRIPPER = Pattern.compile("^([a-z]+(?:_xhdpi|_sprout)?)(?:_([a-z]{2,4}))*(?:_global)?$", Pattern.CASE_INSENSITIVE);
 
     public static void init() throws XiaomiProcedureException, CustomHttpException {
         JSONObject obj = deviceNames_request();
