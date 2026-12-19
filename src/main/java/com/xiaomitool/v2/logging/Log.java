@@ -20,9 +20,11 @@ public class Log {
     public static void init() {
         logOutput = Debugger.defaultDebugger();
         if (!ToolManager.DEBUG_MODE) {
-            PrintStream nullPrint = new PrintStream(new NullOutputStream());
-            System.setOut(nullPrint);
-            System.setErr(nullPrint);
+            // Keep System.err and System.out working: the launcher script and
+            // crash handlers print there, and the update mechanism relies on
+            // stdout to detect that a new jar is alive (--isalive). Debug-level
+            // messages are already filtered out in debug().
+            LIVE_LOG = true;
         }
     }
 

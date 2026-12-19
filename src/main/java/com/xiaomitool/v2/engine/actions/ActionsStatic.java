@@ -252,9 +252,12 @@ public class ActionsStatic {
             ActionsStatic.REQUIRE_INTERNET_CONNECTION().run();
             UpdateUtils.UpdateStatus updateStatus;
             try {
-                updateStatus = UpdateUtils.checkForUpdatesV2(ToolManager.URL_UPDATE_V2, ToolManager.TOOL_VERSION, SettingsUtils.requireHashedPCId());
+                updateStatus = UpdateUtils.checkForUpdatesFork(ToolManager.URL_FORK_RELEASES, ToolManager.TOOL_VERSION);
             } catch (Exception e) {
-                Log.error("Failed to check for updates: " + e.getMessage());
+                // Not an error: the fork may not have published any release
+                // yet, or GitHub may be unreachable. Never fall back to the
+                // upstream update service, it would offer an obsolete build.
+                Log.info("No fork release to update to: " + e.getMessage());
                 return 1;
             }
             Log.info("Update status: " + updateStatus);
@@ -296,7 +299,7 @@ public class ActionsStatic {
                     Log.warn("Update ignored");
                 } else if (fullUpdate) {
                     Log.info("Opening url for full update");
-                    InetUtils.openUrlInBrowser(ToolManager.URL_LATEST + "?p=" + ResourcesConst.getOSName());
+                    InetUtils.openUrlInBrowser(ToolManager.URL_FORK_RELEASE_PAGE);
                     ToolManager.exit(0);
                     return -1;
                 }

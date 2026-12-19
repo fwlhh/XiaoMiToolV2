@@ -23,13 +23,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ToolManager {
-    public static final String TOOL_VERSION = "99.9.9";
+    public static final String TOOL_VERSION = "2.1.0";
     public static final String URL_DONATION = "https://www.xiaomitool.com/V2/donate";
-    public static final String TOOL_VERSION_EX = "dev";
+    public static final String TOOL_VERSION_EX = "macOS";
     public static final String XMT_HOST = "https://www.xiaomitool.com/V2";
     public static final String URL_UPDATE_V2 = XMT_HOST + "/updateV2.php";
     public static final String URL_LATEST = XMT_HOST + "/latest";
-    public static final boolean DEBUG_MODE = true;
+    /**
+     * The upstream update service (updateV2.php / latest) only knows the
+     * original XiaoMiTool builds: it reports version 9.11.10 as the latest and
+     * offers the old, unmaintained XiaoMiTool.jar as an update. This fork has
+     * its own releases, so updates are checked on the fork's GitHub releases
+     * instead and the upstream service is never used for updates.
+     */
+    public static final String FORK_GITHUB_REPO = "fwlhh/XiaoMiToolV2";
+    public static final String URL_FORK_RELEASES = "https://api.github.com/repos/" + FORK_GITHUB_REPO + "/releases/latest";
+    public static final String URL_FORK_RELEASE_PAGE = "https://github.com/" + FORK_GITHUB_REPO + "/releases/latest";
+    public static final boolean DEBUG_MODE = false;
     private static final List<Stage> activeStages = new ArrayList<>();
     private static boolean exiting = false;
     private static String runningInstanceId = null;

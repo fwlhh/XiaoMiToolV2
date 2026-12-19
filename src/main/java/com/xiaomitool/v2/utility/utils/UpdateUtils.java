@@ -46,6 +46,40 @@ public class UpdateUtils {
         return updateStatus;
     }
 
+    /**
+     * Checks the latest release published on the fork's GitHub releases page.
+     * Returns {@link UpdateStatus#UPDATED} when the installed version is
+     * current or newer, {@link UpdateStatus#FULL_UPDATE} when a newer release
+     * exists (with its tag name as the latest version), and throws when the
+     * check cannot be performed (no releases yet, rate limit, offline...).
+     */
+    public static UpdateStatus checkForUpdatesFork(String apiUrl, String toolVersion) throws Exception {
+        JSONObject release = new JSONObject(EasyHttp.get(apiUrl).getBody());
+        if (release.has("message") && !release.has("tag_name")) {
+            // GitHub API error such as "Not Found" (no releases published yet).
+            throw new Exception(release.optString("message"));
+        }
+        if (release.optBoolean("draft", false)) {
+            throw new Exception("Latest release is a draft");
+        }
+        String tag = release.optString("tag_name", "").trim();
+        String version = tag.replaceFirst("^[vV]", "");
+        if (version.isEmpty()) {
+            throw new Exception("Release has no tag");
+        }
+        String latestVersion = version;
+        UpdateStatus updateStatus;
+        if (StrUtils.compareVersion(version, toolVersion) <= 0) {
+            updateStatus = UpdateStatus.UPDATED;
+        } else {
+            updateStatus = UpdateStatus.FULL_UPDATE;
+        }
+        updateStatus.latestFullVersion = latestVersion;
+        updateStatus.latestVersion = latestVersion;
+        updateStatus.quickUrl = release.optString("html_url", "");
+        return updateStatus;
+    }
+
     public static boolean checkIfAlive(Path java, Path filename) throws Exception {
         ProcessRunner runner = new ProcessRunner(java);
         runner.addArgument("-jar");
