@@ -96,18 +96,12 @@ public class SplashScreen extends Preloader {
         box.setSpacing(14);
         box.setPadding(new Insets(36, 30, 30, 30));
 
-        StackPane badge = new StackPane();
-        badge.setPrefSize(84, 84);
-        badge.setMinSize(84, 84);
-        badge.setMaxSize(84, 84);
-        badge.setBackground(new Background(new BackgroundFill(Theme.ACCENT_SOFT, new CornerRadii(24), Insets.EMPTY)));
-        badge.setStyle("-fx-background-color: " + Theme.toHex(Theme.ACCENT_SOFT) + "; -fx-background-radius: 24;"
-                + " -fx-border-color: " + Theme.toHex(Theme.ACCENT.deriveColor(0, 1, 1, 0.55)) + "; -fx-border-radius: 24; -fx-border-width: 1;");
-        ImageView logo = new ImageView(DrawableManager.getResourceImage("mi.png"));
-        logo.setFitWidth(56);
-        logo.setFitHeight(56);
-        logo.setPreserveRatio(true);
-        badge.getChildren().add(logo);
+        // Same artwork as the macOS bundle icon, so the splash matches the Dock.
+        ImageView badge = new ImageView(DrawableManager.getResourceImage("icon.png"));
+        badge.setFitWidth(96);
+        badge.setFitHeight(96);
+        badge.setPreserveRatio(true);
+        badge.setSmooth(true);
 
         Label name = new Label(title == null || title.isEmpty() ? "XiaoMiTool V2" : title);
         name.setFont(Font.font("System", FontWeight.BOLD, 26));
