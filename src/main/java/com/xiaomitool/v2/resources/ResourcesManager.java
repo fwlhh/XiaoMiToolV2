@@ -28,17 +28,22 @@ public class ResourcesManager {
     private static final String ADB_EXE = "adb";
     private static final String FASTBOOT_EXE = "fastboot";
     private static final String XIAOMITOOL_JAR = "XiaoMiTool.jar";
-    private static final String APP_VERSION = "2.0.0";
+    private static final String APP_VERSION = "2.1.0";
+    /**
+     * Languages shipped with the tool (must match Lang.BUNDLED_LANGUAGES).
+     */
+    private static final java.util.List<String> BUNDLED_LANG_CODES = java.util.Arrays.asList("en_US", "ru_RU", "hi_IN", "kk_KZ");
     private static final String[] BUNDLED_JAR_PREFIXES = {
             "XiaomiToolV2-", "XiaoMiTool", "xiaomitool"
     };
-    private static final Path[] FASTBOOT_FILES_WIN = new Path[]{getToolPath("AdbWinApi.dll", false), getToolPath("AdbWinUsbApi.dll", false), getToolPath("fastboot.exe", true), getToolPath("libwinpthread-1.dll", false)};
-    private static final Path[] FASTBOOT_FILES_MAC_LIN = new Path[]{getToolPath("fastboot")};
+    // Resolved lazily: static initializers run before init() sets the
+    // installation root, so eager paths would point at the working directory.
+    private static Path[] fastbootFilesWin;
+    private static Path[] fastbootFilesMacLin;
     private static final Integer TMP_DIR_SYNC = 1;
     private static Path tmpPath;
     private static Boolean initStatus = null;
     private static Path currentPath;
-    private static final Path DEFAULT_DOWNLAOD_PATH = getResourcesPath().resolve("downloads");
     private static Path currentJarDirPath;
     private static Path currentJarPath;
     private static Boolean quickUpdateSupported = null;
@@ -47,9 +52,15 @@ public class ResourcesManager {
 
     public static Path[] getFastbootFilesPath() {
         if (ResourcesConst.isWindows()) {
-            return FASTBOOT_FILES_WIN;
+            if (fastbootFilesWin == null) {
+                fastbootFilesWin = new Path[]{getToolPath("AdbWinApi.dll", false), getToolPath("AdbWinUsbApi.dll", false), getToolPath("fastboot.exe", true), getToolPath("libwinpthread-1.dll", false)};
+            }
+            return fastbootFilesWin;
         } else {
-            return FASTBOOT_FILES_MAC_LIN;
+            if (fastbootFilesMacLin == null) {
+                fastbootFilesMacLin = new Path[]{getToolPath("fastboot")};
+            }
+            return fastbootFilesMacLin;
         }
     }
 
@@ -93,6 +104,12 @@ public class ResourcesManager {
     }
 
     private static Path getXiaomitoolPath() {
+        // macOS application bundle: <XiaoMiToolV2.app>/Contents/Resources/app
+        // holds the regular distribution layout (lib/ + res/).
+        Path bundleApp = Paths.get(".").toAbsolutePath().normalize().resolve("..").resolve("Resources").resolve("app").normalize();
+        if (hasResources(bundleApp) && Files.isDirectory(bundleApp.resolve("lib"))) {
+            return bundleApp;
+        }
         Path cJar = getCurrentJarDirPath();
         if (verifyWorkingDirectoryGood(cJar)) {
             return normalizeRoot(cJar);
@@ -313,7 +330,8 @@ public class ResourcesManager {
         if (lang == null) {
             return false;
         }
-        return ResourcesManager.class.getResource("/lang/" + lang + ".xml") != null;
+        return ResourcesManager.class.getResource("/lang/" + lang + ".xml") != null
+                || hasBundledLangOnDisk(lang);
     }
 
     /**
@@ -321,7 +339,13 @@ public class ResourcesManager {
      * so it can be loaded directly from the installation directory.
      */
     public static boolean hasBundledLangOnDisk(String lang) {
-        return isBundledLang(lang) && Files.exists(getLangFilePath(lang));
+        if (lang == null) {
+            return false;
+        }
+        if (!BUNDLED_LANG_CODES.contains(lang)) {
+            return false;
+        }
+        return Files.exists(getLangFilePath(lang));
     }
 
     public static Path getDriverPath() {
@@ -329,7 +353,7 @@ public class ResourcesManager {
     }
 
     public static List<Path> getAllInfPaths() throws IOException {
-        Stream<Path> result = Files.find(getDriverPath(), 3, new BiPredicate<Path, BasicFileAttributes>() {
+        try (Stream<Path> result = Files.find(getDriverPath(), 3, new BiPredicate<Path, BasicFileAttributes>() {
             @Override
             public boolean test(Path path, BasicFileAttributes basicFileAttributes) {
                 if (path == null) {
@@ -339,8 +363,9 @@ public class ResourcesManager {
                 boolean isRightVersion = !((p.contains("win10") && !ResourcesConst.isWin10()) || (p.contains("win8") && ResourcesConst.isWin10()));
                 return basicFileAttributes.isRegularFile() && p.endsWith(".inf") && isRightVersion;
             }
-        });
-        return result.collect(Collectors.toList());
+        })) {
+            return result.collect(Collectors.toList());
+        }
     }
 
     public static Image b64toImage(byte[] base64encoded) {
@@ -431,6 +456,7 @@ public class ResourcesManager {
                     }
                 }
             } catch (Exception e) {
+                Log.warn("Cannot resolve Java launch path: " + e.getMessage());
             }
             Log.info("Java launch path: " + javaLaunchExe);
         }

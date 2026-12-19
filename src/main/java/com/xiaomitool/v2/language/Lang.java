@@ -41,24 +41,20 @@ public class Lang {
     private static final String[][] BUNDLED_LANGUAGES = {
             {"en_US", "English"},
             {"ru_RU", "Русский"},
+            {"hi_IN", "हिन्दी"},
+            {"kk_KZ", "Қазақша"},
     };
     private static HashMap<String, LinkedHashMap<String, RegionLanguage>> loadedLanguages = new HashMap<>();
     private static HashMap<String, String> dictionary = new HashMap<>();
+    private static HashMap<String, String> englishDictionary = new HashMap<>();
     private static String langHost = null;
 
     public static void initOnlineLangs(String host) throws CustomHttpException {
         langHost = host + "/lang";
-        String indexPath = langHost + "/index.json";
-        try {
-            JSONArray data = new JSONArray(EasyHttp.get(indexPath).getBody());
-            for (int i = 0; i < data.length(); ++i) {
-                JSONObject entry = data.getJSONObject(i);
-                RegionLanguage rl = RegionLanguage.fromJsonEntry(entry);
-                registerLanguage(rl);
-            }
-        } catch (Exception e) {
-            Log.warn("Failed to load online languages index: " + e.getMessage());
-        }
+        // The online language index only lists a few languages (en, it, es, hu)
+        // and the translations on that server belong to the original tool, not
+        // to this fork: do not download them. Only the bundled languages are
+        // offered, so the UI is consistent and works offline.
         registerBundledLanguages();
     }
 
@@ -141,6 +137,11 @@ public class Lang {
     private static String getFormat(String id) throws Exception {
         String format = dictionary.get(id);
         if (format == null) {
+            // Fall back to the English text of the same key so a missing
+            // translation never crashes a procedure.
+            format = englishDictionary.get(id);
+        }
+        if (format == null) {
             throw new Exception("Missing text id:" + id);
         }
         return format;
@@ -168,26 +169,76 @@ public class Lang {
     }
 
     private static void loadFromInputStream(InputStream inputStream) throws Exception {
-        dictionary = new HashMap<>();
+        loadFromInputStream(inputStream, false);
+    }
+
+    /**
+     * Makes sure the English texts are available as a fallback for missing
+     * translation keys, even when a non-English language is active.
+     */
+    private static void ensureEnglishDictionary() {
+        if (englishDictionary != null && !englishDictionary.isEmpty()) {
+            return;
+        }
+        // English strings live on disk in the installation (res/lang) and
+        // are not shipped as a classpath resource, so try the file first and
+        // the classpath afterwards.
+        Path file = ResourcesManager.getLangFilePath("en_US");
+        if (file != null && Files.exists(file)) {
+            try (InputStream in = new FileInputStream(file.toFile())) {
+                loadFromInputStream(in, true);
+                return;
+            } catch (Exception e) {
+                Log.warn("Failed to load English fallback strings from " + file + ": " + e.getMessage());
+            }
+        }
+        try (InputStream in = Lang.class.getResourceAsStream("/lang/en_US.xml")) {
+            if (in != null) {
+                loadFromInputStream(in, true);
+            }
+        } catch (Exception e) {
+            Log.warn("Failed to load English fallback strings: " + e.getMessage());
+        }
+    }
+
+    private static void loadFromInputStream(InputStream inputStream, boolean isEnglish) throws Exception {
+        HashMap<String, String> target = isEnglish ? englishDictionary : new HashMap<>();
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         DocumentBuilder builder = factory.newDocumentBuilder();
         Document doc = builder.parse(inputStream);
         NodeList els = doc.getElementsByTagName(STRING_ELEMNENT_NAME);
         for (int i = 0; i < els.getLength(); ++i) {
             Node n = els.item(i);
-            if (n == null || n.getNodeType() != Node.ELEMENT_NODE) {
+            if (n == null) {
                 continue;
             }
-            Element e = (Element) n;
+            Element e;
+            if (n.getNodeType() == Node.ELEMENT_NODE) {
+                e = (Element) n;
+            } else if (n.getNodeType() == Node.DOCUMENT_NODE) {
+                // A valid XML document has a single root element that is not
+                // a child of the document node in DOM: look at the document
+                // element as well.
+                Element root = ((Document) n).getDocumentElement();
+                if (root == null) {
+                    continue;
+                }
+                e = root;
+            } else {
+                continue;
+            }
             String id = e.getAttribute(STRING_ID);
             String value = e.getTextContent();
             if (id == null || value == null) {
                 continue;
             }
             value = value.replaceAll("\\\\n", "\n");
-            dictionary.put(id, value);
+            target.put(id, value);
         }
         inputStream.close();
+        if (!isEnglish) {
+            dictionary = target;
+        }
     }
 
     private static void loadFromXmlFile(Path filepath) throws Exception {
@@ -203,7 +254,7 @@ public class Lang {
             throw new Exception("Bundled lang file not found: " + resource);
         }
         try {
-            loadFromInputStream(in);
+            loadFromInputStream(in, "en_US".equals(langCode));
         } finally {
             in.close();
         }
@@ -216,20 +267,17 @@ public class Lang {
         registerBundledLanguages();
         String langCode = SettingsUtils.getLanguage();
         if (tryLoadLangCode(langCode)) {
+            ensureEnglishDictionary();
             return;
         }
         RegionLanguage language = getSystemRegionLanguage();
         if (tryLoadRegionLanguage(language)) {
+            ensureEnglishDictionary();
             return;
         }
         if (tryLoadLangCode("en_US")) {
+            ensureEnglishDictionary();
             return;
-        }
-        try {
-            loadFromBundledResource("en_US");
-            return;
-        } catch (Exception e) {
-            Log.warn("Failed to load bundled english lang: " + e.getMessage());
         }
         Log.warn("Failed to load system or choice lang, switch to english");
         dictionary = null;

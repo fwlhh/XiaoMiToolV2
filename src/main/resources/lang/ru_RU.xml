@@ -240,6 +240,12 @@
 <string id="feedback_ask_to_leave">Похоже, установка не удалась :(\nОтзывы очень важны для разработчика: они помогают улучшать приложение.\nВ приложении есть встроенная функция отправки отзыва вместе с файлом журнала.\nХотите оставить отзыв?</string>
 <string id="copied_to_clipboard">Скопировано в буфер обмена</string>
 <string id="feedback_only_one">Если вы получили одну и ту же ошибку несколько раз, НЕ отправляйте несколько отзывов!</string>
+<string id="feedback_not_available">Отправка отзыва недоступна в этой сборке</string>
+<string id="feedback_require_content">Нужно отправить текстовый отзыв или приложить файл журнала (либо и то и другое)</string>
+<string id="login_load_error_title">Ошибка соединения</string>
+<string id="login_load_error_text">Не удалось загрузить страницу аккаунта Xiaomi. Проверьте подключение к интернету и попробуйте снова.</string>
+<string id="login_try_again">Повторить</string>
+<string id="splash_subtitle">Набор инструментов для устройств Xiaomi</string>
 <string id="reg_russia">Россия</string>
 <string id="reg_china">Китай</string>
 <string id="reg_europe">Европа</string>

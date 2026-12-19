@@ -1,5 +1,6 @@
 package com.xiaomitool.v2.gui.raw;
 
+import com.xiaomitool.v2.utility.utils.SettingsUtils;
 import org.apache.commons.io.IOUtils;
 
 import java.io.ByteArrayOutputStream;
@@ -27,8 +28,17 @@ public class RawManager {
 
     public static String getDisclaimer() {
         // Prefer the disclaimer in the language of the interface when one is
-        // available (for example Disclaimer.ru.txt for Russian).
-        String lang = java.util.Locale.getDefault().getLanguage();
+        // available (for example Disclaimer.ru.txt for Russian). The active
+        // interface language is used first (it can differ from the system
+        // locale), then the system locale.
+        String lang = null;
+        String configured = SettingsUtils.getLanguage();
+        if (configured != null && configured.contains("_")) {
+            lang = configured.substring(0, configured.indexOf('_'));
+        }
+        if (lang == null || lang.isEmpty()) {
+            lang = java.util.Locale.getDefault().getLanguage();
+        }
         String localized = "Disclaimer." + lang + ".txt";
         try {
             if (lang != null && !lang.isEmpty() && RawManager.class.getResource(localized) != null) {
