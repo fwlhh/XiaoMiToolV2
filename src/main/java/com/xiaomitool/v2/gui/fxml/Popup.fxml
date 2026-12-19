@@ -34,7 +34,7 @@
                                         <Image url="@../drawable/close.png"/>
                                     </image>
                                     <viewport>
-                                        <Rectangle2D height="13.0" minY="-1.0" width="11.0"/>
+                                        <Rectangle2D height="12.0" width="11.0"/>
                                     </viewport>
                                     <HBox.margin>
                                         <Insets bottom="14.0" top="14.0"/>

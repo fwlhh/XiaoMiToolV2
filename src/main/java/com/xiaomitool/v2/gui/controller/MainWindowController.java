@@ -101,10 +101,13 @@ public class MainWindowController extends DefaultController {
     }
 
     private void setSettingsImage(ImageView IMG_SETTINGS) {
+        // 6-frame strip (normal, hover, accent, accent hover, pressed, pressed hover), 12x14 per frame
+        IMG_SETTINGS.setSmooth(true);
+        IMG_SETTINGS.setViewport(new Rectangle2D(0, 0, 12, 14));
         GuiUtils.setViewportChange(IMG_SETTINGS, new GuiUtils.GetViewport() {
             @Override
             public Rectangle2D get(int index) {
-                return new Rectangle2D(5 + index * 24, 0, 14, 14);
+                return new Rectangle2D(index * 12, 0, 12, 14);
             }
         });
 

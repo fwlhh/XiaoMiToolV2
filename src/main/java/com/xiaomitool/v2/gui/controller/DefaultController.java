@@ -103,21 +103,30 @@ public abstract class DefaultController {
             closeWindow(exit);
         });
         GuiUtils.tooltip(IMG_CLOSE, LRes.TIP_WINDOW_CLOSE);
-        GuiUtils.setViewportChange(IMG_CLOSE, new GuiUtils.GetViewport() {
-            @Override
-            public Rectangle2D get(int index) {
-                return new Rectangle2D(index * 11, -1, 11, 13);
-            }
-        });
+        setTitleBarViewport(IMG_CLOSE);
     }
 
     protected void setMinifyImage(ImageView IMG_MIN) {
         IMG_MIN.setOnMouseClicked(event -> primaryStage.setIconified(true));
         GuiUtils.tooltip(IMG_MIN, LRes.TIP_WINDOW_MINIMIZE);
-        GuiUtils.setViewportChange(IMG_MIN, new GuiUtils.GetViewport() {
+        setTitleBarViewport(IMG_MIN);
+    }
+
+    /**
+     * Title bar glyphs are 3-frame sprite strips (normal, hover, pressed),
+     * 11x12 px per frame. The initial viewport must be set from code: an
+     * ImageView with preserveRatio computes the aspect ratio from the whole
+     * strip (33x12) when it has no viewport, which squashes the first frame,
+     * and the FXML viewport of the old 13px-tall strips pointed outside the
+     * 12px image. GuiUtils.setViewportChange() then swaps frames on hover.
+     */
+    private void setTitleBarViewport(ImageView image) {
+        image.setSmooth(true);
+        image.setViewport(new Rectangle2D(0, 0, 11, 12));
+        GuiUtils.setViewportChange(image, new GuiUtils.GetViewport() {
             @Override
             public Rectangle2D get(int index) {
-                return new Rectangle2D(index * 11, -1, 11, 13);
+                return new Rectangle2D(index * 11, 0, 11, 12);
             }
         });
     }
