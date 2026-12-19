@@ -48,7 +48,7 @@
                     </padding>
                 </HBox>
                 <ScrollPane hbarPolicy="NEVER" prefHeight="500.0" prefWidth="487.0"
-                            style="-fx-background-color: rgba(245,245,245,0); -fx-background: rgba(245,245,245,0);">
+                            style="-fx-background-color: transparent; -fx-background: transparent;">
                     <content>
                         <AnchorPane minHeight="0.0" minWidth="0.0" prefWidth="450.0">
                             <children>

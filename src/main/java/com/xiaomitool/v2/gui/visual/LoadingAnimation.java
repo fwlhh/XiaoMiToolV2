@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.BezierInterpolator;
 import javafx.animation.*;
@@ -19,7 +20,7 @@ public class LoadingAnimation extends StackPane {
     private long duration = 2000;
     private double animationWidth = 200;
     private double circleRadius = 5;
-    private Color color = WindowManager.XIAOMI_COLOR;
+    private Color color = Theme.ACCENT;
     private double circleNumber = 5;
     private double easeParameter = 0.7;
 
@@ -111,6 +112,7 @@ public class LoadingAnimation extends StackPane {
 
         private void build(String text) {
             t = new Text(text);
+            t.setFill(Theme.TEXT);
             LoadingAnimation animation = animWidth > 0 ? new LoadingAnimation(animWidth) : new LoadingAnimation();
             double size = 8 + animation.getAnimationWidth() / 18;
             t.setFont(Font.font(size));

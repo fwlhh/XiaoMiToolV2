@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import javafx.event.EventHandler;
 import javafx.geometry.Pos;
@@ -33,6 +34,7 @@ public class DonationPane extends ButtonPane {
         SmilePane smilePane = new SmilePane(100);
         smilePane.setHappiness(90);
         Text text = new Text(LRes.DONATE_TEXT.toString());
+        text.setFill(Theme.TEXT);
         text.setFont(Font.font(15));
         text.setWrappingWidth(WindowManager.getContentWidth() - 150);
         text.setTextAlignment(TextAlignment.CENTER);
@@ -41,7 +43,7 @@ public class DonationPane extends ButtonPane {
             Text suc = new Text(LRes.INSTALL_SUCCESS.toString());
             suc.setTextAlignment(TextAlignment.CENTER);
             suc.setFont(Font.font(20));
-            suc.setFill(Color.rgb(0, 51, 0));
+            suc.setFill(Theme.SUCCESS);
             vBox.getChildren().add(suc);
         }
         vBox.getChildren().add(text);

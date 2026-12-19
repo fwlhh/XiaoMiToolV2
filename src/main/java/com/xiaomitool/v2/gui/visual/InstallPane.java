@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.engine.ToolManager;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.logging.Log;
 import com.xiaomitool.v2.procedure.GuiListenerAbstract;
@@ -61,7 +62,7 @@ public class InstallPane extends StackPane implements GuiListenerAbstract {
         Log.printStackTrace(exception);
         String stackTrace = StrUtils.exceptionToOriginString(exception);
         ErrorPane errorPane = new ErrorPane(LRes.CANCEL, LRes.STEP_BACK, LRes.TRY_AGAIN);
-        errorPane.setTitle(LRes.PROCEDURE_EXC_TITLE.toString(), Color.rgb(128, 0, 0));
+        errorPane.setTitle(LRes.PROCEDURE_EXC_TITLE.toString(), Theme.ERROR);
         Text text_pre = WindowManager.newText(LRes.PROCEDURE_EXC_TEXT.toString(), true);
         Text description = WindowManager.newText(exception.getMessage(), true);
         Pane descPane = new StackPane(description);

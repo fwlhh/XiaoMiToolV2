@@ -1,5 +1,6 @@
 package com.xiaomitool.v2.gui.visual;
 
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.utility.Pointer;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
@@ -14,8 +15,8 @@ import javafx.scene.text.Text;
 import javafx.util.Duration;
 
 public class ToastPane {
-    private static final Background TOAST_BACK = new Background(new BackgroundFill(Color.gray(0.8), new CornerRadii(20), null));
-    private static final Border TOAST_BORDER = new Border(new BorderStroke(Color.gray(0.3), BorderStrokeStyle.SOLID, new CornerRadii(20), BorderStroke.THIN));
+    private static final Background TOAST_BACK = new Background(new BackgroundFill(Theme.SURFACE_ALT, new CornerRadii(20), null));
+    private static final Border TOAST_BORDER = new Border(new BorderStroke(Theme.BORDER_STRONG, BorderStrokeStyle.SOLID, new CornerRadii(20), BorderStroke.THIN));
     private double TOAST_WIDTH = 200;
     private int TOAST_DURATION = 3000;
     private double TOAST_RADIUS = 20;
@@ -41,6 +42,7 @@ public class ToastPane {
     public void toast(String message) {
         lowHeight += TOAST_SPACING + TOAST_RADIUS;
         Text text = new Text(message);
+        text.setFill(Theme.TEXT);
         StackPane pane = new StackPane(text);
         pane.setPickOnBounds(false);
         double textHeight = text.getLayoutBounds().getHeight();

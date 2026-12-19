@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.tasks.AdvancedUpdateListener;
 import com.xiaomitool.v2.tasks.UpdateListener;
@@ -76,7 +77,7 @@ public class ProgressPane extends VBox {
         public DefProgressPane() {
             super();
             this.progress.setPrefWidth(WindowManager.getMainPane().getWidth() - 200);
-            this.progress.setStyle("-fx-accent: #" + WindowManager.XIAOMI_COLOR_HEX);
+            this.progress.setStyle("-fx-accent: " + Theme.toHex(Theme.ACCENT));
         }
 
         public void setText(String text) {
@@ -86,6 +87,7 @@ public class ProgressPane extends VBox {
             }
             if (ovbText == null) {
                 ovbText = new Text(text);
+                ovbText.setFill(Theme.TEXT);
                 ovbText.setFont(Font.font(13));
                 ovbText.setTextAlignment(TextAlignment.CENTER);
                 setOverBar(ovbText);

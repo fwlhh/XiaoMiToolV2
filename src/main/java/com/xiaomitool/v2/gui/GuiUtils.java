@@ -1,5 +1,6 @@
 package com.xiaomitool.v2.gui;
 
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.logging.Log;
 import com.xiaomitool.v2.utility.NotNull;
@@ -167,8 +168,11 @@ public class GuiUtils {
                 super.updateItem(item, empty);
                 setFont(Font.font(this.getFont().getName(), fontSize));
                 setAlignment(Pos.CENTER);
+                setTextFill(Theme.TEXT);
                 if (item != null) {
                     setText(closedFormat.toString(item));
+                } else {
+                    setTextFill(Theme.TEXT_SECONDARY);
                 }
             }
         });
@@ -181,6 +185,8 @@ public class GuiUtils {
                             public void updateItem(String item,
                                                    boolean empty) {
                                 super.updateItem(item, empty);
+                                setTextFill(isSelected() ? Color.WHITE : Theme.TEXT);
+                                setBackground(Theme.fill(isSelected() ? Theme.ACCENT : Color.TRANSPARENT, 7));
                                 if (item != null) {
                                     setText(item);
                                     setFont(Font.font(this.getFont().getName(), fontSize));

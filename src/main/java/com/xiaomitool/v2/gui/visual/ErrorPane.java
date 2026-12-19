@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.NotNull;
 import com.xiaomitool.v2.utility.Nullable;
@@ -54,16 +55,14 @@ public class ErrorPane extends ButtonPane {
         scrollPane.setFitToWidth(true);
         scrollPane.setFitToHeight(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background: rgba(245,245,245,0); -fx-background-color: rgba(245,245,245,0);");
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         super.setContent(scrollPane);
     }
 
     public void setTitle(String text, @Nullable Paint paint) {
         Text t = new Text(text);
         t.setFont(Font.font(17));
-        if (paint != null) {
-            t.setFill(paint);
-        }
+        t.setFill(paint != null ? paint : Theme.TEXT);
         t.setTextAlignment(TextAlignment.CENTER);
         t.setWrappingWidth(WindowManager.getContentWidth() - 100);
         ObservableList<Node> children = titleZone.getChildren();
@@ -86,9 +85,7 @@ public class ErrorPane extends ButtonPane {
     public void setText(String text, @Nullable Paint paint) {
         Text t = new Text(text);
         t.setFont(Font.font(15));
-        if (paint != null) {
-            t.setFill(paint);
-        }
+        t.setFill(paint != null ? paint : Theme.TEXT);
         t.setTextAlignment(TextAlignment.CENTER);
         t.setWrappingWidth(WindowManager.getContentWidth() - 100);
         ObservableList<Node> children = textZone.getChildren();

@@ -22,7 +22,7 @@
                                 <Insets bottom="13.0" top="13.0"/>
                             </HBox.margin>
                         </ImageView>
-                        <Label prefHeight="29.0" prefWidth="402.0" text="XiaoMiTool V2" textFill="#363636">
+                        <Label prefHeight="29.0" prefWidth="402.0" text="XiaoMiTool V2" textFill="#F5F5F7">
                             <HBox.margin>
                                 <Insets bottom="6.0" top="5.0"/>
                             </HBox.margin>
@@ -30,15 +30,15 @@
                                 <Font size="17.5"/>
                             </font>
                         </Label>
-                        <HBox alignment="CENTER_RIGHT" prefHeight="40.0" prefWidth="431.0">
+                        <HBox alignment="CENTER_RIGHT" prefHeight="40.0" prefWidth="431.0" spacing="6.0">
                             <children>
-                                <Label fx:id="LOGIN_NUMBER" alignment="CENTER_RIGHT" prefHeight="21.0">
+                                <Label fx:id="LOGIN_NUMBER" alignment="CENTER_RIGHT" prefHeight="21.0" textFill="#A1A1AA">
                                     <font>
                                         <Font size="15.0"/>
                                     </font>
                                 </Label>
                                 <Hyperlink fx:id="LOGIN_LINK" alignment="CENTER_RIGHT" prefHeight="29.0"
-                                           style="-fx-border-color: transparent;" text="Login">
+                                           style="-fx-border-color: transparent;" text="Login" textFill="#FF8A3D">
                                     <font>
                                         <Font size="15.0"/>
                                     </font>
@@ -105,7 +105,7 @@
                     <children>
                         <HBox alignment="BOTTOM_LEFT" prefHeight="50.0" prefWidth="674.0">
                             <children>
-                                <Label fx:id="TEXT_TRANSLATED_BY" prefHeight="30.0" text="Translated by">
+                                <Label fx:id="TEXT_TRANSLATED_BY" prefHeight="30.0" text="Translated by" textFill="#A1A1AA">
                                     <font>
                                         <Font size="13.0"/>
                                     </font>
@@ -114,7 +114,7 @@
                                     </HBox.margin>
                                 </Label>
                                 <Hyperlink fx:id="TRANSLATED_LINK" prefHeight="30.0" prefWidth="279.0"
-                                           style="-fx-border-color: transparent;" text="developer">
+                                           style="-fx-border-color: transparent;" text="developer" textFill="#FF8A3D">
                                     <font>
                                         <Font size="13.0"/>
                                     </font>
@@ -124,7 +124,7 @@
                         <StackPane alignment="BOTTOM_RIGHT" prefHeight="50.0" prefWidth="661.0">
                             <children>
                                 <Label fx:id="VERSION_NUMBER" alignment="CENTER_RIGHT" prefHeight="30.0"
-                                       prefWidth="242.0" text="V2.0.0">
+                                       prefWidth="242.0" text="V2.0.0" textFill="#A1A1AA">
                                     <font>
                                         <Font size="13.0"/>
                                     </font>

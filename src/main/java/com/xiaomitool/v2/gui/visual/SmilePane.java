@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import javafx.application.Platform;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -37,7 +38,7 @@ public class SmilePane extends StackPane {
         Canvas canvas = new Canvas(this.width, this.height);
         context = canvas.getGraphicsContext2D();
         context.setLineWidth(width / 28);
-        context.setStroke(Color.rgb(31, 31, 32));
+        context.setStroke(Theme.TEXT);
         super.getChildren().addAll(canvas, smile);
     }
 

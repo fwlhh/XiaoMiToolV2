@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.utils.FileUtils;
 import javafx.beans.property.SimpleObjectProperty;
@@ -49,17 +50,18 @@ public class DragAndDropPane extends StackPane {
     }
 
     private Border getBorder(boolean dashed) {
-        return new Border(new BorderStroke(Color.gray(0.4), dashed ? BorderStrokeStyle.DASHED : BorderStrokeStyle.SOLID, new CornerRadii(0.1, true), new BorderWidths((cWidth + cHeight) / 100)));
+        return new Border(new BorderStroke(dashed ? Theme.BORDER_STRONG : Theme.ACCENT, dashed ? BorderStrokeStyle.DASHED : BorderStrokeStyle.SOLID, new CornerRadii(0.1, true), new BorderWidths((cWidth + cHeight) / 100)));
     }
 
     private void build() {
         insideString = new Text(selectText);
+        insideString.setFill(Theme.TEXT);
         border = new StackPane();
-        border.setBorder(new Border(new BorderStroke(Color.gray(0.4), BorderStrokeStyle.DASHED, new CornerRadii(0.1, true), new BorderWidths((cWidth + cHeight) / 100))));
+        border.setBorder(new Border(new BorderStroke(Theme.BORDER_STRONG, BorderStrokeStyle.DASHED, new CornerRadii(0.1, true), new BorderWidths((cWidth + cHeight) / 100))));
         double canvasSize = (cWidth + cHeight) / 8;
         canvas = new Canvas(canvasSize, canvasSize);
         GraphicsContext context = canvas.getGraphicsContext2D();
-        context.setFill(Color.gray(0.2));
+        context.setFill(Theme.TEXT_SECONDARY);
         context.fillRect(4d / 9 * canvasSize, 0, 1d / 9 * canvasSize, canvasSize);
         context.fillRect(0, 4d / 9 * canvasSize, canvasSize, 1d / 9 * canvasSize);
         super.setPadding(new Insets(cHeight / 12, cWidth / 12, cHeight / 12, cWidth / 12));

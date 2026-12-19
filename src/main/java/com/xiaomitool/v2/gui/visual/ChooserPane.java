@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import javafx.collections.ObservableList;
 import javafx.event.EventHandler;
 import javafx.geometry.Insets;
@@ -20,10 +21,10 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
 public class ChooserPane extends StackPane {
-    private static final Background CHOICE_BG = GuiUtils.backgroundFromColor(Color.web("#ffd1b3"));
-    private static final Background CHOICE_BG_HOVER = GuiUtils.backgroundFromColor(Color.web("#ffb380"));
-    private static final DropShadow CHOICE_DROPSHADOW = new DropShadow(10, Color.gray(0.9));
-    private static final DropShadow CHOICE_DROPSHADOW_HOVER = new DropShadow(10, Color.gray(0.7));
+    private static final Background CHOICE_BG = Theme.SURFACE_FILL;
+    private static final Background CHOICE_BG_HOVER = Theme.SURFACE_HOVER_FILL;
+    private static final DropShadow CHOICE_DROPSHADOW = new DropShadow(14, 0, 4, Color.rgb(0, 0, 0, 0.35));
+    private static final DropShadow CHOICE_DROPSHADOW_HOVER = new DropShadow(18, 0, 6, Color.rgb(0, 0, 0, 0.45));
     private IDClickReceiver idClickReceiver = new IDClickReceiver();
     private double maxChoicesWidth = WindowManager.getContentWidth() - 100;
     private Choice[] choices;
@@ -54,7 +55,7 @@ public class ChooserPane extends StackPane {
         scrollPane.setPrefViewportWidth(5000);
         super.setPrefWidth(5000);
         scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background: rgba(245,245,245,0); -fx-background-color: rgba(245,245,245,0);");
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         super.getChildren().add(scrollPane);
     }
 
@@ -67,8 +68,10 @@ public class ChooserPane extends StackPane {
         hBox.setAlignment(Pos.CENTER_LEFT);
         hBox.setSpacing(10);
         Text title = new Text(choice.getTitle());
+        title.setFill(Theme.TEXT);
         title.setFont(Font.font(null, FontWeight.SEMI_BOLD, 18));
         Text subtext = new Text(choice.getSubtext());
+        subtext.setFill(Theme.TEXT_SECONDARY);
         subtext.setFont(Font.font(14));
         Image image = choice.getImage();
         if (image != null) {
@@ -99,9 +102,10 @@ public class ChooserPane extends StackPane {
             }
         });
         hBox.setCursor(Cursor.HAND);
-        hBox.setPadding(new Insets(10));
+        hBox.setPadding(new Insets(12));
         hBox.setBackground(CHOICE_BG);
         hBox.setEffect(CHOICE_DROPSHADOW);
+        hBox.setStyle("-fx-background-radius: 14; -fx-border-radius: 14; -fx-border-color: " + Theme.toHex(Theme.BORDER) + "; -fx-border-width: 1;");
         this.idClickReceiver.addNode(hBox);
         return hBox;
     }

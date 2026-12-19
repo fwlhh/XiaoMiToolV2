@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -18,7 +19,7 @@ import javafx.scene.text.TextAlignment;
 import java.util.concurrent.Callable;
 
 public class TextScrollPane extends StackPane {
-    private Color bgColor = WindowManager.DEFAULT_BACKGROUND_COLOR;
+    private Color bgColor = Theme.BACKGROUND;
 
     public TextScrollPane(Text texts) {
         build(texts, null);
@@ -34,6 +35,9 @@ public class TextScrollPane extends StackPane {
     }
 
     private void build(Text text, String title) {
+        if (text.getFill() == null || Color.BLACK.equals(text.getFill())) {
+            text.setFill(Theme.TEXT);
+        }
         ScrollPane scrollPane = new ScrollPane();
         text.wrappingWidthProperty().bind(scrollPane.widthProperty().subtract(20));
         scrollPane.setFitToWidth(true);
@@ -56,7 +60,7 @@ public class TextScrollPane extends StackPane {
         }, scrollPane.viewportBoundsProperty()));
         scrollPane.setContent(content);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background: rgba(245,245,245,0); -fx-background-color: rgba(245,245,245,0);");
+        scrollPane.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         super.setBackground(GuiUtils.backgroundFromColor(Color.TRANSPARENT));
         super.getChildren().add(scrollPane);
     }

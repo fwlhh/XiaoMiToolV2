@@ -14,6 +14,7 @@ import com.xiaomitool.v2.gui.deviceView.DeviceFastbootView;
 import com.xiaomitool.v2.gui.deviceView.DeviceRecoveryView;
 import com.xiaomitool.v2.gui.deviceView.DeviceView;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.other.DeviceCodenameEntry;
 import com.xiaomitool.v2.gui.other.DeviceTableEntry;
 import com.xiaomitool.v2.gui.visual.*;
@@ -195,12 +196,7 @@ public class ActionsDynamic {
             }
             tableView.setPrefSize(600, 400);
             tableView.setEditable(false);
-            String hex = "ffa970";
-            tableView.setStyle("-fx-focus-color: #C8C8C8;\n" +
-                    "-fx-faint-focus-color: #C8C8C8;\n" +
-                    "-fx-selection-bar: #" + hex + "; -fx-selection-bar-non-focused: #" + hex + ";"
-            );
-            tableView.setBorder(Border.EMPTY);
+            Theme.styleTable(tableView);
             buttonPane.setContent(GuiUtils.center(tableView));
             WindowManager.setMainContent(buttonPane, true);
             int message = CommonsMessages.NOOP;
@@ -805,13 +801,9 @@ public class ActionsDynamic {
                 }
                 tableView.setPrefSize(600, 400);
                 tableView.setEditable(false);
-                String hex = "ffa970";
-                tableView.setStyle("-fx-focus-color: #C8C8C8;\n" +
-                        "-fx-faint-focus-color: #C8C8C8;\n" +
-                        "-fx-selection-bar: #" + hex + "; -fx-selection-bar-non-focused: #" + hex + ";"
-                );
-                tableView.setBorder(Border.EMPTY);
+                Theme.styleTable(tableView);
                 Text text = new Text(LRes.PLEASE_SELECT_DEVICE.toString());
+                text.setFill(Theme.TEXT);
                 text.setFont(Font.font(20));
                 text.setTextAlignment(TextAlignment.CENTER);
                 VBox vBox = new VBox(20, GuiUtils.center(text), tableView);

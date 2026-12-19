@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui.visual;
 
 import com.xiaomitool.v2.gui.WindowManager;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import javafx.animation.Interpolator;
 import javafx.animation.Transition;
 import javafx.animation.TranslateTransition;
@@ -19,7 +20,7 @@ import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 public class TextStackPane extends StackPane {
-    private Color background = WindowManager.DEFAULT_BACKGROUND_COLOR;
+    private Color background = Theme.BACKGROUND;
     private double paneWidth, paneHeight;
     private double moved = 0;
     private VBox vBox;
@@ -49,7 +50,7 @@ public class TextStackPane extends StackPane {
         super.setMaxSize(paneWidth, paneHeight);
         movingPane.setClip(new Rectangle(paneWidth, paneHeight));
         super.setClip(new Rectangle(paneWidth, paneHeight));
-        super.setBackground(new Background(new BackgroundFill(background, null, null)));
+        super.setBackground(new Background(new BackgroundFill(background, new javafx.scene.layout.CornerRadii(14), null)));
     }
 
     public void addText(String text) {
@@ -58,6 +59,7 @@ public class TextStackPane extends StackPane {
             return;
         }
         Text t = new Text(text);
+        t.setFill(Theme.TEXT);
         t.setTextAlignment(TextAlignment.CENTER);
         if (super.getWidth() > 0) {
             t.setWrappingWidth(super.getWidth() * 0.9);
