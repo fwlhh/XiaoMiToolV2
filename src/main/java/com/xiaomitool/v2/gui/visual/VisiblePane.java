@@ -139,6 +139,6 @@ public class VisiblePane {
     }
 
     public void onEmpty(Pane pane) {
-        this.onEmpty = onEmpty;
+        this.onEmpty = pane;
     }
 }

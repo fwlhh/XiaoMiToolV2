@@ -50,11 +50,15 @@ public class ProcedureRunner extends GuiListener {
 
     public Command run(RInstall runnable) throws InstallException, RMessage {
         Command cmd = Command.NOCMD;
+        // Each top-level run starts a fresh flow: a stale exception from a
+        // previous run must not be reported instead of the current one.
+        this.exception = null;
         try {
             try {
                 runnable.run(this);
             } catch (InstallException e) {
-                cmd = handleException(exception, runnable);
+                this.exception = e;
+                cmd = handleException(e, runnable);
             } catch (RMessage rMessage) {
                 cmd = rMessage.getCmd();
                 if (Command.EXCEPTION.equals(cmd)) {
@@ -68,7 +72,7 @@ public class ProcedureRunner extends GuiListener {
                 throw new RuntimeException(e1);
             }
         }
-        return Command.NOCMD;
+        return cmd;
     }
 
     public Command handleException(InstallException exception, RInstall cause) throws InterruptedException, InstallException, RMessage {

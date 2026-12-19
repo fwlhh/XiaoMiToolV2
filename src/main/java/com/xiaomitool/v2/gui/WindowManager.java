@@ -194,6 +194,10 @@ public class WindowManager {
                 Pointer<Pane> pointer = new Pointer<>();
                 PopupController controller = new PopupController(popupWindow);
                 Stage stage = launchWindow(FRAME_POPUP, controller, null, pointer);
+                if (stage == null) {
+                    future.complete(null);
+                    return;
+                }
                 Parent p = stage.getScene().getRoot();
                 pointer.pointed.setMinSize(popupWindow.getWidth(), popupWindow.getHeight());
                 stage.setTitle(DEFAULT_TITLE);
@@ -215,6 +219,10 @@ public class WindowManager {
     }
 
     private static void centerStage(Stage stage) {
+        if (mainStage == null || stage == mainStage || !mainStage.isShowing()) {
+            stage.centerOnScreen();
+            return;
+        }
         double x = mainStage.getX() + (mainStage.getWidth() - stage.getWidth()) / 2;
         double y = mainStage.getY() + (mainStage.getHeight() - stage.getHeight()) / 2;
         stage.setX(x);
@@ -234,9 +242,12 @@ public class WindowManager {
         Parent realRoot = null;
         try {
             root = loader.load();
-        } catch (IOException e) {
+        } catch (Exception e) {
+            // Also covers runtime failures inside controller initializers:
+            // returning null lets the caller complete its future instead of
+            // blocking forever on the FX thread.
             Log.error("Failed to load " + fxml + " fxml resource: " + e.getMessage());
-            e.printStackTrace();
+            Log.exc(e);
             return null;
         }
         Background background = DEFAULT_BACKGROUND;

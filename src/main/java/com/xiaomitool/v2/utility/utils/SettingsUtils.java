@@ -76,6 +76,18 @@ public class SettingsUtils extends HashMap<String, String> {
             Path legacy = legacySettingsPath();
             if (Files.exists(legacy) && Files.isRegularFile(legacy)) {
                 file = legacy;
+                // Move the legacy file to the per-user location so the next
+                // start reads the same settings even if the installation
+                // directory is read-only or gets replaced by an update.
+                if (!file.equals(settingsPath())) {
+                    try {
+                        Files.move(file, settingsPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        file = settingsPath();
+                        Log.info("Migrated legacy settings to " + file);
+                    } catch (IOException e) {
+                        Log.warn("Cannot move legacy settings: " + e.getMessage());
+                    }
+                }
             }
         }
         if (Files.exists(file) && Files.isRegularFile(file)) {
@@ -148,10 +160,17 @@ public class SettingsUtils extends HashMap<String, String> {
         instance.remove(key);
     }
 
-    public static void save() {
+    /**
+     * Settings are read and written from several threads (FX thread, the tool
+     * runner and background workers), so access to the map is serialized and
+     * the file is replaced atomically (temp file + rename) to never leave a
+     * half-written settings file behind.
+     */
+    public static synchronized void save() {
         if (!toSave) {
             return;
         }
+        toSave = false;
         StringBuilder builder = new StringBuilder();
         for (Map.Entry<String, String> entry : instance.entrySet()) {
             if (entry.getKey().startsWith("_")) {
@@ -162,7 +181,13 @@ public class SettingsUtils extends HashMap<String, String> {
         String data = builder.toString().trim();
         try {
             Path file = settingsPath();
-            FileUtils.writeAll(file.toFile(), data);
+            Path tmp = file.resolveSibling("settings.app.tmp");
+            FileUtils.writeAll(tmp.toFile(), data);
+            try {
+                Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
             try {
                 Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
             } catch (Throwable ignored) {

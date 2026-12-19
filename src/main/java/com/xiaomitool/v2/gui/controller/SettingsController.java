@@ -35,8 +35,10 @@ import java.nio.file.Path;
 import java.util.List;
 
 public class SettingsController extends DefaultController {
-    private static final OverlayPane settingsOverlayPane = new OverlayPane();
-    private static final ToastPane settingsToastPane = new ToastPane(settingsOverlayPane);
+    // Per-window overlay: a JavaFX node can only belong to one scene, so
+    // these must not be shared between settings windows.
+    private final OverlayPane settingsOverlayPane = new OverlayPane();
+    private final ToastPane settingsToastPane = new ToastPane(settingsOverlayPane);
     private static PopupWindow feedbackPopup;
     @FXML
     private ImageView IMG_CLOSE;
@@ -54,6 +56,10 @@ public class SettingsController extends DefaultController {
     private ComboBox<String> REGION_COMBO, LANG_COMBO;
     private List<Pair<String, String>> langEntries;
 
+    /**
+     * Builds the feedback popup. Called on the FX thread only (some controls
+     * inside it require the FX thread to be created).
+     */
     public static PopupWindow getFeedbackPopupWindow() {
         if (feedbackPopup == null) {
             feedbackPopup = new PopupWindow(500, 400);
@@ -63,7 +69,7 @@ public class SettingsController extends DefaultController {
             TextArea textArea = new TextArea();
             textArea.setPrefHeight(180);
             textArea.setFont(Font.font(14));
-            textArea.setPromptText("Sending feedback is not available in this build");
+            textArea.setPromptText(LRes.FEEDBACK_NOT_AVAILABLE.toString());
             textArea.setTextFormatter(new TextFormatter<String>(change ->
                     change.getControlNewText().length() <= 500 ? change : null));
             CustomButton button = new CustomButton(LRes.SEND_FEEDBACK);
@@ -92,30 +98,39 @@ public class SettingsController extends DefaultController {
                     boolean sendLogFile = checkBox.isSelected();
                     if ((text == null || text.isEmpty()) && !sendLogFile) {
                         textArea.setText("");
-                        textArea.setPromptText("You have to either send a text log or include the log file or both");
+                        textArea.setPromptText(LRes.FEEDBACK_REQUIRE_CONTENT.toString());
                     } else {
                         button.setDisable(true);
                         button.setText(LRes.UPLOADING_FEEDBACK.toString());
                         new Thread(new Runnable() {
                             @Override
                             public void run() {
-                                ToastPane feedbackToast = feedbackPopup.getToastPane();
-                                ToastPane settingsToast = settingsToastPane;
+                                // All UI work (toast panes, closing the popup,
+                                // clearing the text area) must run on the FX thread.
                                 try {
-                                    /* if (!LogSender.uploadFeedback(text, sendLogFile)) {
-                                        throw new Exception("Failed to uplaod the feedback, check the log file");
-                                    }*/
                                     ToolManager.setOnExitAskForFeedback(false);
-                                    feedbackPopup.getController().closeWindow();
-                                    Platform.runLater(() -> settingsToast.toast(LRes.FEEDBACK_SENT.toString()));
                                 } catch (Exception e) {
                                     Log.error("Failed to send the feedback: " + e.getMessage());
                                     Log.exc(e);
-                                    if (feedbackToast != null) {
-                                        Platform.runLater(() -> feedbackToast.toast(LRes.FEEDBACK_ERROR.toString()));
-                                    }
+                                    Platform.runLater(() -> {
+                                        ToastPane feedbackToast = feedbackPopup == null ? null : feedbackPopup.getToastPane();
+                                        if (feedbackToast != null) {
+                                            feedbackToast.toast(LRes.FEEDBACK_ERROR.toString());
+                                        }
+                                    });
+                                    return;
                                 }
-                                //LogSender.cooldownCounter(button);
+                                Platform.runLater(() -> {
+                                    if (feedbackPopup != null) {
+                                        ToastPane popupToast = feedbackPopup.getToastPane();
+                                        if (popupToast != null) {
+                                            popupToast.toast(LRes.FEEDBACK_SENT.toString());
+                                        }
+                                        if (feedbackPopup.getController() != null) {
+                                            feedbackPopup.getController().closeWindow();
+                                        }
+                                    }
+                                });
                             }
                         }).start();
                     }
@@ -213,6 +228,9 @@ public class SettingsController extends DefaultController {
             public void handle(ActionEvent event) {
                 SettingsUtils.Region[] regions = SettingsUtils.Region.values();
                 int index = REGION_COMBO.getSelectionModel().getSelectedIndex();
+                if (index < 0 || index >= regions.length) {
+                    return;
+                }
                 SettingsUtils.Region region = regions[index];
                 Log.info("Selected region: " + region);
                 SettingsUtils.setRegion(region);
@@ -233,6 +251,9 @@ public class SettingsController extends DefaultController {
             @Override
             public void handle(ActionEvent event) {
                 int index = LANG_COMBO.getSelectionModel().getSelectedIndex();
+                if (langEntries == null || index < 0 || index >= langEntries.size()) {
+                    return;
+                }
                 String langCode = langEntries.get(index).getFirst();
                 Log.info("Selected language: " + langCode);
                 SettingsUtils.setLanguage(langCode);
@@ -243,7 +264,10 @@ public class SettingsController extends DefaultController {
             @Override
             public void handle(ActionEvent event) {
                 DirectoryChooser directoryChooser = new DirectoryChooser();
-                directoryChooser.setInitialDirectory(SettingsUtils.getExtractPath().toFile());
+                File initialExtract = SettingsUtils.getExtractPath().toFile();
+                if (initialExtract.isDirectory()) {
+                    directoryChooser.setInitialDirectory(initialExtract);
+                }
                 File choice = directoryChooser.showDialog(WindowManager.mainWindow());
                 if (choice == null) {
                     return;
@@ -262,7 +286,10 @@ public class SettingsController extends DefaultController {
             @Override
             public void handle(ActionEvent event) {
                 DirectoryChooser directoryChooser = new DirectoryChooser();
-                directoryChooser.setInitialDirectory(SettingsUtils.getDownloadPath().toFile());
+                File initialDownload = SettingsUtils.getDownloadPath().toFile();
+                if (initialDownload.isDirectory()) {
+                    directoryChooser.setInitialDirectory(initialDownload);
+                }
                 File choice = directoryChooser.showDialog(WindowManager.mainWindow());
                 if (choice == null) {
                     return;
@@ -306,7 +333,9 @@ public class SettingsController extends DefaultController {
                 }
                 TEXT_DOWNLOAD.setText(dp);
                 TEXT_EXTRACT.setText(ep);
-                CHECK_SAVE_LOGIN.setSelected(false);
+                // Reset returns to the defaults, which keep the login session
+                // saved across restarts. The saved session itself is kept.
+                CHECK_SAVE_LOGIN.setSelected(true);
             }
         });
     }

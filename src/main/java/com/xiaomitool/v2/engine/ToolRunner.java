@@ -22,9 +22,13 @@ public class ToolRunner {
                     last_msg = runnableMessage.run();
                 } catch (InterruptedException e) {
                     Log.error("Executor runner thread interrutped :(");
-                    return;
+                } catch (Throwable t) {
+                    // Never leave the waiting thread hanging when the message
+                    // fails unexpectedly.
+                    Log.error("Tool runner message failed: " + t);
+                } finally {
+                    semaphore.increase();
                 }
-                semaphore.increase();
             }
         };
         runner.submit(runnable);
@@ -50,6 +54,11 @@ public class ToolRunner {
                 ActionsStatic.MAIN().run();
             } catch (InterruptedException e) {
                 Log.warn("Main tool runner thread interrutped: " + e.getMessage());
+            } catch (Throwable t) {
+                // The main flow used to die silently on any runtime error,
+                // leaving every later runWait() blocked forever.
+                Log.error("Main flow failed unexpectedly: " + t);
+                t.printStackTrace();
             }
         });
     }
