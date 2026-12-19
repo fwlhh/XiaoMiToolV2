@@ -2,6 +2,7 @@ package com.xiaomitool.v2.gui;
 
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
 import com.xiaomitool.v2.gui.theme.Theme;
+import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.gui.visual.LoadingAnimation;
 import com.xiaomitool.v2.logging.Log;
 import javafx.animation.FadeTransition;
@@ -38,17 +39,21 @@ public class SplashScreen extends Preloader {
 
     private static SplashScreen instance;
     private String title;
-    private Image image;
-    private Stage primaryStage, secondaryStage;
+    private Stage primaryStage;
 
     public SplashScreen(String title, Image image) {
-        Log.debug(image);
         this.title = title;
-        this.image = image;
     }
 
-    public static SplashScreen getInstance() {
-        return instance;
+    /**
+     * Removes the splash screen even if the instance was not stored yet (for
+     * example when the main window is shown right after the splash is created).
+     */
+    public static void dismiss() {
+        SplashScreen splash = instance;
+        if (splash != null) {
+            splash.stopSplash();
+        }
     }
 
     @Override
@@ -67,7 +72,16 @@ public class SplashScreen extends Preloader {
         fade.setFromValue(0);
         fade.setToValue(1);
         fade.play();
-        instance = this;
+        markStarted(this);
+    }
+
+    /**
+     * Remembers the active splash. The main window closes it through
+     * {@link #dismiss()}; the splash content keeps fading in on top for a
+     * few hundred milliseconds if the main window is already ready.
+     */
+    public static void markStarted(SplashScreen splash) {
+        instance = splash;
     }
 
     private StackPane buildContent() {
@@ -99,7 +113,7 @@ public class SplashScreen extends Preloader {
         name.setFont(Font.font("System", FontWeight.BOLD, 26));
         name.setTextFill(Theme.TEXT);
 
-        Label subtitle = new Label("Xiaomi devices toolkit");
+        Label subtitle = new Label(LRes.SPLASH_SUBTITLE.toString());
         subtitle.setFont(Font.font("System", 13));
         subtitle.setTextFill(Theme.TEXT_SECONDARY);
 
@@ -121,15 +135,13 @@ public class SplashScreen extends Preloader {
     }
 
     public void stopSplash() {
-        if (secondaryStage != null) {
-            secondaryStage.close();
-            secondaryStage = null;
-        }
         if (primaryStage != null) {
             primaryStage.close();
             primaryStage = null;
         }
-        instance = null;
+        if (instance == this) {
+            instance = null;
+        }
     }
 
     @Override

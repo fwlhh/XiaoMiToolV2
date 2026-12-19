@@ -10,6 +10,7 @@ import com.xiaomitool.v2.gui.controller.SettingsController;
 import com.xiaomitool.v2.gui.deviceView.DeviceView;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
 import com.xiaomitool.v2.gui.raw.RawManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.visual.*;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.language.Lang;
@@ -59,7 +60,6 @@ public class ActionsStatic {
             message = FIRST_DISCLAIMER().run();
             if (message != 1) {
                 ToolManager.exit(0);
-                System.exit(0);
                 return 0;
             }
             Log.info("Disclaimer accepted");
@@ -441,6 +441,7 @@ public class ActionsStatic {
             ButtonPane buttonPane = new ButtonPane(LRes.DONT_AGREE.toString(), LRes.AGREE.toString());
             Text t2 = new Text(RawManager.getDisclaimer());
             t2.setFont(Font.font(15));
+            t2.setFill(Theme.TEXT);
             Pane p = new TextScrollPane(t2, LRes.DISCLAIMER.toString());
             p.setPadding(new Insets(20, 100, 20, 100));
             buttonPane.setContent(p);
@@ -502,9 +503,17 @@ public class ActionsStatic {
                     WindowManager.removeTopContent();
                     return 0;
                 }
-                PopupWindow window = SettingsController.getFeedbackPopupWindow();
-                WindowManager.launchPopup(window);
-                window.waitForClose();
+                // The popup builds JavaFX controls, so it must be created on the FX thread.
+                java.util.concurrent.atomic.AtomicReference<PopupWindow> windowRef = new java.util.concurrent.atomic.AtomicReference<>();
+                Platform.runLater(() -> windowRef.set(SettingsController.getFeedbackPopupWindow()));
+                PopupWindow window = null;
+                for (int i = 0; i < 100 && (window = windowRef.get()) == null; ++i) {
+                    Thread.sleep(20);
+                }
+                if (window != null) {
+                    WindowManager.launchPopup(window);
+                    window.waitForClose();
+                }
                 WindowManager.removeTopContent();
                 return 1;
             }

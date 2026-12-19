@@ -36,6 +36,9 @@ public class GuiUtils {
 
     public static void init() {
         Application.setUserAgentStylesheet(Application.STYLESHEET_MODENA);
+        // Load bundled fonts (Inter + Noto Sans Devanagari) so all bundled
+        // languages, including Hindi, render correctly everywhere.
+        Theme.registerBundledFonts();
     }
 
     public static void setViewportChange(ImageView image, GetViewport func) {
@@ -166,7 +169,7 @@ public class GuiUtils {
             @Override
             public void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
-                setFont(Font.font(this.getFont().getName(), fontSize));
+                setFont(Theme.font(fontSize));
                 setAlignment(Pos.CENTER);
                 setTextFill(Theme.TEXT);
                 if (item != null) {
@@ -189,7 +192,7 @@ public class GuiUtils {
                                 setBackground(Theme.fill(isSelected() ? Theme.ACCENT : Color.TRANSPARENT, 7));
                                 if (item != null) {
                                     setText(item);
-                                    setFont(Font.font(this.getFont().getName(), fontSize));
+                                    setFont(Theme.font(fontSize));
                                     setTextAlignment(TextAlignment.CENTER);
                                     setAlignment(Pos.CENTER);
                                 } else {

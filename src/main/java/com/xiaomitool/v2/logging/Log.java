@@ -4,7 +4,6 @@ import com.xiaomitool.v2.engine.ToolManager;
 import org.apache.commons.io.output.NullOutputStream;
 
 import java.io.IOException;
-import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
@@ -19,13 +18,9 @@ public class Log {
 
     public static void init() {
         logOutput = Debugger.defaultDebugger();
-        if (!ToolManager.DEBUG_MODE) {
-            // Keep System.err and System.out working: the launcher script and
-            // crash handlers print there, and the update mechanism relies on
-            // stdout to detect that a new jar is alive (--isalive). Debug-level
-            // messages are already filtered out in debug().
-            LIVE_LOG = true;
-        }
+        // System.out and System.err are left untouched on purpose: the
+        // launcher script and crash handlers print there, and the update
+        // check relies on stdout (--isalive) to detect that the app is running.
     }
 
     public static void log_private(Object arg) {

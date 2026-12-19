@@ -39,7 +39,38 @@ import java.net.URI;
 import java.util.Locale;
 
 public class LoginController extends DefaultController {
-    private static final String LOGIN_URL = "https://account.xiaomi.com/pass/serviceLogin?sid=passport&json=false&passive=true&hidden=false&_snsDefault=facebook&_locale=" + Locale.getDefault().getLanguage().toLowerCase();
+    /**
+     * Xiaomi account login page. The account site only understands a few
+     * interface locales (zh_CN, en_US, ru_RU, ...); the locale follows the
+     * selected interface language, falling back to English for languages it
+     * does not ship (for example Hindi or Kazakh).
+     */
+    private static String loginUrl() {
+        return "https://account.xiaomi.com/pass/serviceLogin?sid=passport&json=false&passive=true&hidden=false&_snsDefault=facebook&_locale=" + accountLocale();
+    }
+
+    private static String accountLocale() {
+        String lang = null;
+        String configured = com.xiaomitool.v2.utility.utils.SettingsUtils.getLanguage();
+        if (configured != null && configured.contains("_")) {
+            lang = configured.substring(0, configured.indexOf('_')).toLowerCase();
+        }
+        if (lang == null || lang.isEmpty()) {
+            lang = Locale.getDefault().getLanguage().toLowerCase();
+        }
+        // Locales known to be served by the Xiaomi account site.
+        if (java.util.Arrays.asList("ru", "zh", "en", "de", "es", "fr", "it", "pt", "id", "tr", "th", "vi", "ja", "ko", "ar").contains(lang)) {
+            return lang;
+        }
+        return "en";
+    }
+    /**
+     * The JavaFX WebView announces itself as "Macintosh; PPC Mac OS X ...
+     * JavaFX/17 Safari/616.1", which makes the Xiaomi account page serve an
+     * old/incompatible flow. Report a regular desktop browser instead.
+     */
+    private static final String WEBVIEW_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+
     private static final int MAX_LOAD_ATTEMPTS = 4;
     private static final long RETRY_DELAY_MILLIS = 1200;
     private static boolean loggedIn = false;
@@ -61,6 +92,8 @@ public class LoginController extends DefaultController {
     private boolean isWhyLogin = false;
     private TextScrollPane WHY_LOGIN_TEXT = null;
     private boolean loadingLocalContent = false;
+    private boolean loginDone = false;
+    private Thread cookieWatcher = null;
     private int loadAttempts = 0;
 
     public static boolean isLogged() {
@@ -208,7 +241,12 @@ public class LoginController extends DefaultController {
     private void initBrowser() {
         BROWSER_AREA = new VisiblePane(CONTENT);
         BROWSER_AREA.add(LOADING_NODE);
+        // A fresh WebView engine for every login window: engine cookies live
+        // in memory for the lifetime of the engine, so a new one starts
+        // signed out and the account page is shown in its login state.
         ENGINE = BROWSER.getEngine();
+        ENGINE.setJavaScriptEnabled(true);
+        ENGINE.setUserAgent(WEBVIEW_USER_AGENT);
         // A saved session means the user is already logged in: there is no
         // need to ask for the credentials again. Close the login window and
         // keep the restored session.
@@ -254,17 +292,88 @@ public class LoginController extends DefaultController {
             } else if (Worker.State.FAILED.equals(newValue)) {
                 onLoadFailed();
             } else if (Worker.State.SUCCEEDED.equals(newValue)) {
+                // The login form on account.xiaomi.com is a React page with its
+                // own client-side router: after the first document loads, the
+                // engine moves to the password form without a new SUCCEEDED
+                // event. Keep the WebView visible once the account page is
+                // loaded (otherwise it stays hidden behind the loading
+                // spinner and the user cannot log in).
                 loadAttempts = 0;
                 setBrowserPage();
+                // The page keeps navigating inside the engine (document load
+                // -> password form -> captcha -> callback), so the cookies are
+                // polled while the login window is open.
+                startCookieWatcher();
             }
         });
         loadLoginPage();
     }
 
+    /**
+     * Reads the sign-in cookies of the Xiaomi account from the WebView
+     * itself. The JavaFX WebView keeps its cookies in its own store and does
+     * not expose them through java.net.CookieHandler, so the login completes
+     * as soon as the cookies are present after the page reports success
+     * (the page navigates back to the service callback).
+     */
+    private void readSignInCookies() {
+        if (ENGINE == null || loginDone) {
+            return;
+        }
+        try {
+            Object result = ENGINE.executeScript(
+                    "(function(){var m={};document.cookie.split(/;\\s*/).forEach(function(p){var i=p.indexOf('=');if(i>0)m[p.substring(0,i)]=decodeURIComponent(p.substring(i+1));});" +
+                            "return JSON.stringify({c:m,href:location.href,title:document.title});})()");
+            if (result == null) {
+                return;
+            }
+            org.json.JSONObject data = new org.json.JSONObject(String.valueOf(result));
+            org.json.JSONObject cookies = data.optJSONObject("c");
+            if (cookies == null) {
+                return;
+            }
+            String pt = optCookie(cookies, "passToken");
+            String uid = optCookie(cookies, "userId");
+            String did = optCookie(cookies, "deviceId");
+            if (pt != null && uid != null && did != null) {
+                Log.info("Sign-in cookies found in the WebView");
+                loginDone(uid, pt, did);
+            }
+        } catch (Throwable t) {
+            Log.warn("Cannot read sign-in cookies: " + t.getMessage());
+        }
+    }
+
+    private void startCookieWatcher() {
+        if (cookieWatcher != null && cookieWatcher.isAlive()) {
+            return;
+        }
+        cookieWatcher = new Thread(() -> {
+            while (!loginDone) {
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                Platform.runLater(this::readSignInCookies);
+            }
+        }, "LoginCookieWatcher");
+        cookieWatcher.setDaemon(true);
+        cookieWatcher.start();
+    }
+
+    private static String optCookie(org.json.JSONObject cookies, String name) {
+        String value = cookies.optString(name, null);
+        if (value == null || value.isEmpty() || "null".equals(value) || "undefined".equals(value)) {
+            return null;
+        }
+        return value;
+    }
+
     private void loadLoginPage() {
         loadAttempts++;
         Log.info("Loading login page, attempt " + loadAttempts + " of " + MAX_LOAD_ATTEMPTS);
-        ENGINE.load(LOGIN_URL);
+        ENGINE.load(loginUrl());
     }
 
     /**
@@ -301,14 +410,25 @@ public class LoginController extends DefaultController {
     }
 
     private void loginDone() {
-        Log.info("Logged in succesfulyl: " + userId);
+        loginDone(userId, passToken, deviceId);
+    }
+
+    private void loginDone(String uid, String token, String did) {
+        if (loginDone) {
+            return;
+        }
+        loginDone = true;
+        userId = uid;
+        passToken = token;
+        deviceId = did;
+        Log.info("Logged in successfully: " + uid);
         // setCredentials() persists the session (when enabled in settings),
         // so the login survives an application restart.
-        XiaomiKeystore.getInstance().setCredentials(userId, passToken, deviceId);
+        XiaomiKeystore.getInstance().setCredentials(uid, token, did);
         Platform.runLater(new Runnable() {
             @Override
             public void run() {
-                setLoginNumber(userId);
+                setLoginNumber(uid);
                 ToolManager.closeStage(primaryStage);
             }
         });
@@ -323,15 +443,15 @@ public class LoginController extends DefaultController {
 
     private void setErrorPage() {
         loadingLocalContent = true;
-        Text title = new Text("Connection error");
+        Text title = new Text(LRes.LOGIN_LOAD_ERROR_TITLE.toString());
         title.setFill(Theme.TEXT);
         title.setFont(Font.font(18));
-        Text description = new Text("The Xiaomi account page could not be loaded. Check your internet connection and try again.");
+        Text description = new Text(LRes.LOGIN_LOAD_ERROR_TEXT.toString());
         description.setFill(Theme.TEXT_SECONDARY);
         description.setFont(Font.font(13));
         description.setWrappingWidth(380);
         description.setTextAlignment(TextAlignment.CENTER);
-        CustomButton retry = new CustomButton("Try again");
+        CustomButton retry = new CustomButton(LRes.LOGIN_TRY_AGAIN);
         retry.setOnAction(event -> retryLogin());
         VBox box = new VBox(14, title, description, retry);
         box.setAlignment(javafx.geometry.Pos.CENTER);

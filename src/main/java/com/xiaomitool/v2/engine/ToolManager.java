@@ -27,8 +27,6 @@ public class ToolManager {
     public static final String URL_DONATION = "https://www.xiaomitool.com/V2/donate";
     public static final String TOOL_VERSION_EX = "macOS";
     public static final String XMT_HOST = "https://www.xiaomitool.com/V2";
-    public static final String URL_UPDATE_V2 = XMT_HOST + "/updateV2.php";
-    public static final String URL_LATEST = XMT_HOST + "/latest";
     /**
      * The upstream update service (updateV2.php / latest) only knows the
      * original XiaoMiTool builds: it reports version 9.11.10 as the latest and
@@ -40,6 +38,16 @@ public class ToolManager {
     public static final String URL_FORK_RELEASES = "https://api.github.com/repos/" + FORK_GITHUB_REPO + "/releases/latest";
     public static final String URL_FORK_RELEASE_PAGE = "https://github.com/" + FORK_GITHUB_REPO + "/releases/latest";
     public static final boolean DEBUG_MODE = false;
+    /**
+     * Upper bound for how long the splash screen may stay on top of the main
+     * window; normally the main window dismisses it as soon as it is shown.
+     */
+    private static final long SPLASH_MAX_MS = 2500;
+    /**
+     * The splash is only shown when the synchronous part of startup took at
+     * least this long; a fast start goes straight to the main window.
+     */
+    private static final long SPLASH_MIN_DELAY_MS = 1200;
     private static final List<Stage> activeStages = new ArrayList<>();
     private static boolean exiting = false;
     private static String runningInstanceId = null;
@@ -52,6 +60,15 @@ public class ToolManager {
         }
     };
 
+    /**
+     * The splash is a short-lived always-on-top window that hides the main
+     * window while the JVM and JavaFX start. It is skipped with -Dxmt.nosplash
+     * or on a non-interactive session.
+     */
+    private static boolean splashEnabled() {
+        return !"true".equalsIgnoreCase(System.getProperty("xmt.nosplash"));
+    }
+
     public static String getFeedbackUrl() {
         return XMT_HOST + "/feedback";
     }
@@ -61,9 +78,10 @@ public class ToolManager {
             System.exit(0);
             return;
         }
-        final SplashScreen splashScreen = new SplashScreen(WindowManager.DEFAULT_TITLE, DrawableManager.getResourceImage("splash.png"));
-        WindowManager.runNowOrLater(() -> splashScreen.start(new Stage()));
-
+        // Initialise resources, logging and the session before any window is
+        // created: the main window is launched right away and nothing can
+        // block it behind a splash screen.
+        long startedAt = System.currentTimeMillis();
         if (!ResourcesManager.init()) {
             Log.error("Failed to init resources dir");
         }
@@ -78,8 +96,17 @@ public class ToolManager {
         GuiUtils.init();
         checkLoadSession();
         Lang.load();
-        //WindowManager.runNowOrLater(splashScreen::stopSplash);
         Log.info("Starting XiaoMiTool V2 " + TOOL_VERSION + " : " + ResourcesConst.getLogString());
+        launchMainWindow(primaryStage);
+        // Optional splash: shown only when startup took long enough that the
+        // user would otherwise stare at nothing, and closed as soon as the
+        // main window is on screen (or after a short grace period).
+        if (splashEnabled() && System.currentTimeMillis() - startedAt > SPLASH_MIN_DELAY_MS) {
+            showSplashAndDismiss();
+        }
+    }
+
+    private static void launchMainWindow(Stage primaryStage) {
         WindowManager.runNowOrLater(() -> WindowManager.launchMain(primaryStage, new RunnableMessage() {
             @Override
             public int run() throws InterruptedException {
@@ -91,7 +118,25 @@ public class ToolManager {
                 return 0;
             }
         }));
+    }
 
+    private static void showSplashAndDismiss() {
+        final SplashScreen splashScreen = new SplashScreen(WindowManager.DEFAULT_TITLE, DrawableManager.getResourceImage("splash.png"));
+        long splashStartedAt = System.currentTimeMillis();
+        WindowManager.runNowOrLater(() -> {
+            try {
+                splashScreen.start(new Stage());
+                SplashScreen.markStarted(splashScreen);
+            } finally {
+                Platform.runLater(() -> {
+                    long elapsed = System.currentTimeMillis() - splashStartedAt;
+                    long delay = Math.max(0, SPLASH_MAX_MS - elapsed);
+                    javafx.animation.PauseTransition timer = new javafx.animation.PauseTransition(javafx.util.Duration.millis(delay));
+                    timer.setOnFinished(e -> SplashScreen.dismiss());
+                    timer.play();
+                });
+            }
+        });
     }
 
     public static void showStage(Stage stage) {
@@ -99,10 +144,7 @@ public class ToolManager {
             return;
         }
         activeStages.add(stage);
-        SplashScreen splashScreen = SplashScreen.getInstance();
-        if (splashScreen != null) {
-            splashScreen.stopSplash();
-        }
+        SplashScreen.dismiss();
         stage.show();
         stage.requestFocus();
     }
@@ -121,25 +163,30 @@ public class ToolManager {
         }
         exiting = true;
         saveOptions();
-        Platform.runLater(() -> {
-            for (Stage stage : activeStages) {
-                Platform.runLater(new Runnable() {
-                    @Override
-                    public void run() {
+        // Release the single-instance lock immediately so the next launch
+        // works even if the UI teardown is skipped.
+        MutexUtils.unlock();
+        Runnable shutdown = () -> {
+            try {
+                for (Stage stage : new ArrayList<>(activeStages)) {
+                    try {
                         stage.close();
+                    } catch (Exception e) {
+                        Log.warn("Cannot close stage on exit: " + e.getMessage());
                     }
-                });
-            }
-            Log.closeLogFile();
-            MutexUtils.unlock();
-            Platform.runLater(new Runnable() {
-                @Override
-                public void run() {
-                    ToolManager.closeStage(WindowManager.mainWindow());
                 }
-            });
-            System.exit(code);
-        });
+            } finally {
+                Log.closeLogFile();
+                System.exit(code);
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            // exit() is often called from a close-request handler on the FX
+            // thread; queued runLater tasks would never run before exit.
+            shutdown.run();
+        } else {
+            Platform.runLater(shutdown);
+        }
     }
 
     private static void saveOptions() {

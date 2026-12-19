@@ -38,6 +38,14 @@ public class TextScrollPane extends StackPane {
         if (text.getFill() == null || Color.BLACK.equals(text.getFill())) {
             text.setFill(Theme.TEXT);
         }
+        // The body text is a bare Text node: map the system font to the
+        // bundled base font and pick the Devanagari face for Hindi text here,
+        // independent of the order in which Theme.applyToNode() walks the tree.
+        javafx.scene.text.Font base = Theme.withBaseFamily(text.getFont());
+        if (base != text.getFont()) {
+            text.setFont(base);
+        }
+        Theme.applyScriptFont(text);
         ScrollPane scrollPane = new ScrollPane();
         text.wrappingWidthProperty().bind(scrollPane.widthProperty().subtract(20));
         scrollPane.setFitToWidth(true);
