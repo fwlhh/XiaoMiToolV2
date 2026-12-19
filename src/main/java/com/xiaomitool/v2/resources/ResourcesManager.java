@@ -282,6 +282,14 @@ public class ResourcesManager {
     public static Path getTmpPath() {
         synchronized (TMP_DIR_SYNC) {
             if (tmpPath == null) {
+                // Inside a macOS .app bundle the temporary files (logs, lock
+                // files, ...) live in the per-user temp dir: writing them
+                // into Contents/Resources would break the code signature of
+                // the bundle on the first launch.
+                if (isMacAppBundle()) {
+                    tmpPath = fallbackTmpPath();
+                    return tmpPath;
+                }
                 Path p = getResourcesPath().resolve(TMP_DIR);
                 try {
                     Files.createDirectories(p);
@@ -295,6 +303,19 @@ public class ResourcesManager {
             }
             return tmpPath;
         }
+    }
+
+    /**
+     * True when the current installation root is the {@code Contents/Resources/app}
+     * directory of a macOS application bundle.
+     */
+    public static boolean isMacAppBundle() {
+        Path p = getCurrentPath();
+        if (p == null) {
+            return false;
+        }
+        p = p.toAbsolutePath().normalize();
+        return p.endsWith(Paths.get("Contents", "Resources", "app"));
     }
 
     /**

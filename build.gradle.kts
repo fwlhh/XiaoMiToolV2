@@ -180,12 +180,14 @@ val macAppDist by tasks.registering {
             file.setExecutable(true, false)
         }
         if (bundledRuntime) {
+            // The runtime lives in Contents/Resources/Java (not Contents/MacOS)
+            // so codesign treats it as plain bundle resources, not nested code.
             // The JDK launcher looks for the main class on the classpath; the
             // app's start script classpath is mirrored here.
             writeExecutable(macos.resolve("XiaoMiToolV2"), """
                 |#!/bin/sh
                 |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
-                |JAVA="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Java/bin" && pwd)/java"
+                |JAVA="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/Java/bin" && pwd)/java"
                 |exec "${'$'}JAVA" -Dfile.encoding=UTF-8 -Xdock:name="XiaoMiTool V2" -cp "${'$'}APP/lib/*" com.xiaomitool.v2.gui.Launcher "${'$'}@"
                 |""".trimMargin())
         } else {
@@ -194,6 +196,13 @@ val macAppDist by tasks.registering {
                 |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
                 |exec "${'$'}APP/bin/XiaoMiToolV2" "${'$'}@"
                 |""".trimMargin())
+        }
+        // Finder / Dock icon (the same artwork as the in-app icon.png).
+        val appIcon = project.file("src/main/java/com/xiaomitool/v2/gui/drawable/AppIcon.icns")
+        if (appIcon.exists()) {
+            appIcon.copyTo(resources.resolve("AppIcon.icns"), overwrite = true)
+        } else {
+            logger.warn("AppIcon.icns not found, the bundle will use the generic icon")
         }
         contents.resolve("Info.plist").writeText("""
             |<?xml version="1.0" encoding="UTF-8"?>
@@ -209,6 +218,7 @@ val macAppDist by tasks.registering {
             |    <key>CFBundlePackageType</key><string>APPL</string>
             |    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
             |    <key>CFBundleSignature</key><string>????</string>
+            |    <key>CFBundleIconFile</key><string>AppIcon</string>
             |    <key>LSMinimumSystemVersion</key><string>11.0</string>
             |    <key>NSHighResolutionCapable</key><true/>
             |    <key>LSArchitecturePriority</key><array>$archPriority</array>
@@ -217,6 +227,28 @@ val macAppDist by tasks.registering {
             |""".trimMargin())
         // Optional: ad-hoc code signature so Gatekeeper allows the bundle to
         // be opened locally after downloading (no Developer ID needed).
+        // The bundle is sealed after res/tmp is removed: that folder is
+        // created at runtime, and a seal that covered it would be broken on
+        // the first launch ("a sealed resource is missing or invalid").
+        app.resolve("res/tmp").deleteRecursively()
+        // The bundled runtime ships its licences read-only; make them
+        // writable so the archive tools and "xattr -dr" can replace them
+        // without permission errors after the app has been unzipped.
+        java.walkTopDown().filter { it.isFile && !it.canWrite() }.forEach { it.setWritable(true, false) }
+        // Build a standard layout bundle: the main executable is the
+        // Contents/MacOS launcher and everything else lives in Contents/Resources.
+        // With the runtime, jars and resources under Contents/MacOS the
+        // signature sealed them as "nested code", and unzip tools (which do
+        // not keep the BSD xattrs) broke the seal ("a sealed resource is
+        // missing or invalid"); as plain resources the seal survives unzip.
+        if (bundledRuntime) {
+            listOf("Java", "app").forEach { name ->
+                val src = contents.resolve(name)
+                if (src.isDirectory) {
+                    src.renameTo(contents.resolve("Resources").resolve(name))
+                }
+            }
+        }
         val codesign = File("/usr/bin/codesign")
         if (codesign.exists()) {
             val proc = ProcessBuilder(codesign.absolutePath, "--force", "--deep", "--sign", "-", appDir.absolutePath)
@@ -228,13 +260,26 @@ val macAppDist by tasks.registering {
     }
 }
 
-val macAppZip by tasks.registering(Zip::class) {
+val macAppZip by tasks.registering {
     dependsOn(macAppDist)
     val arch = System.getProperty("os.arch").toLowerCase().let { if (it == "aarch64" || it == "arm64") "arm64" else "x64" }
-    archiveFileName.set("XiaoMiToolV2-${project.version}-macOS-$arch.zip")
-    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    from(layout.buildDirectory.dir("macApp")) { into("XiaoMiToolV2") }
-    // Keep the executable bits and symlinks of the embedded runtime.
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
+    val macAppDir = layout.buildDirectory.dir("macApp")
+    val distDir = layout.buildDirectory.dir("distributions")
+    val zipName = "XiaoMiToolV2-${project.version}-macOS-$arch.zip"
+    inputs.dir(macAppDir)
+    outputs.file(distDir.map { it.file(zipName) })
+    doLast {
+        val appDir = macAppDir.get().asFile.resolve(macAppName)
+        val zip = distDir.get().asFile.resolve(zipName)
+        zip.parentFile.mkdirs()
+        zip.delete()
+        // Pack the bundle with ditto: unlike the Gradle Zip task it keeps the
+        // executable bits, symlinks and BSD xattrs of the embedded runtime,
+        // so the ad-hoc signature still verifies after the user unzips it.
+        val proc = ProcessBuilder("/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent", appDir.absolutePath, zip.absolutePath)
+            .redirectErrorStream(true).start()
+        val out = proc.inputStream.bufferedReader().readText()
+        if (proc.waitFor() != 0) throw GradleException("ditto failed to create $zipName: $out")
+        logger.lifecycle("macOS app archive: " + zip)
+    }
 }
