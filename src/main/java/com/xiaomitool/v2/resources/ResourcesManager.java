@@ -28,6 +28,10 @@ public class ResourcesManager {
     private static final String ADB_EXE = "adb";
     private static final String FASTBOOT_EXE = "fastboot";
     private static final String XIAOMITOOL_JAR = "XiaoMiTool.jar";
+    private static final String APP_VERSION = "2.0.0";
+    private static final String[] BUNDLED_JAR_PREFIXES = {
+            "XiaomiToolV2-", "XiaoMiTool", "xiaomitool"
+    };
     private static final Path[] FASTBOOT_FILES_WIN = new Path[]{getToolPath("AdbWinApi.dll", false), getToolPath("AdbWinUsbApi.dll", false), getToolPath("fastboot.exe", true), getToolPath("libwinpthread-1.dll", false)};
     private static final Path[] FASTBOOT_FILES_MAC_LIN = new Path[]{getToolPath("fastboot")};
     private static final Integer TMP_DIR_SYNC = 1;
@@ -93,12 +97,12 @@ public class ResourcesManager {
     private static Path getXiaomitoolPath() {
         Path cJar = getCurrentJarDirPath();
         if (verifyWorkingDirectoryGood(cJar)) {
-            return cJar;
+            return normalizeRoot(cJar);
         }
         Log.warn("Path not valid working dir:" + cJar);
         cJar = Paths.get(".");
         if (verifyWorkingDirectoryGood(cJar)) {
-            return cJar;
+            return normalizeRoot(cJar);
         }
         Log.warn("Path not valid working dir:" + cJar);
         try {
@@ -114,6 +118,14 @@ public class ResourcesManager {
         return null;
     }
 
+    /**
+     * A distribution keeps its jars in {@code <root>/lib} and its resources in
+     * {@code <root>/res}; all path lookups are relative to the root directory.
+     */
+    private static Path normalizeRoot(Path path) {
+        return isDistributionLayout(path) ? path.getParent() : path;
+    }
+
     private static boolean setCurrentPath(Path path) {
         currentPath = path;
         if (path != null) {
@@ -125,16 +137,82 @@ public class ResourcesManager {
         if (path == null) {
             return false;
         }
-        Path p1 = path.resolve(XIAOMITOOL_JAR), p2 = path.resolve(RESOURCE_DIR).resolve(TOOLS_DIR).resolve(ResourcesConst.getOSExe(ADB_EXE));
-        if (!Files.exists(p1)) {
-            Log.warn("Path not exists: " + p1);
+        // Running from compiled classes (gradle run): the application jar does
+        // not exist yet, but the resources are taken from the project directory.
+        if (isGradleRun() && hasResources(path)) {
+            return true;
+        }
+        if (isDistributionLayout(path)) {
+            // Distribution layout (build/install/XiaoMiToolV2 or a packaged app):
+            // the launcher lives in <root>/lib, resources in <root>/res.
+            return true;
+        }
+        Path jar = findApplicationJar(path);
+        if (jar == null) {
+            Log.warn("Path not exists: " + path.resolve(XIAOMITOOL_JAR));
             return false;
         }
-        if (!Files.exists(p2)) {
-            Log.warn("Path not exists: " + p2);
+        if (!hasResources(path)) {
+            Log.warn("Path not exists: " + path.resolve(RESOURCE_DIR).resolve(TOOLS_DIR).resolve(ResourcesConst.getOSExe(ADB_EXE)));
             return false;
         }
         return true;
+    }
+
+    private static boolean hasResources(Path path) {
+        return path != null
+                && Files.exists(path.resolve(RESOURCE_DIR).resolve(TOOLS_DIR).resolve(ResourcesConst.getOSExe(ADB_EXE)));
+    }
+
+    private static boolean isGradleRun() {
+        return Files.isDirectory(Paths.get("build", "classes", "java", "main"));
+    }
+
+    private static boolean isDistributionLayout(Path path) {
+        Path root = path.getParent();
+        return root != null
+                && Files.isRegularFile(root.resolve("lib").resolve("XiaomiToolV2-" + APP_VERSION + ".jar"))
+                && hasResources(root);
+    }
+
+    /**
+     * Finds the application jar in {@code dir}. The jar can have any name/version
+     * (e.g. {@code XiaomiToolV2-2.0.0.jar} in the Gradle distribution), so the
+     * hard-coded {@code XiaoMiTool.jar} name is only one of the candidates.
+     */
+    private static Path findApplicationJar(Path dir) {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return null;
+        }
+        Path legacy = dir.resolve(XIAOMITOOL_JAR);
+        if (Files.isRegularFile(legacy)) {
+            return legacy;
+        }
+        for (Path candidateDir : new Path[]{dir, dir.resolve("lib")}) {
+            if (!Files.isDirectory(candidateDir)) {
+                continue;
+            }
+            try (Stream<Path> files = Files.list(candidateDir)) {
+                Path found = files
+                        .filter(Files::isRegularFile)
+                        .filter(p -> {
+                            String name = p.getFileName().toString().toLowerCase();
+                            for (String prefix : BUNDLED_JAR_PREFIXES) {
+                                if (name.startsWith(prefix.toLowerCase()) && name.endsWith(".jar")) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        })
+                        .findFirst()
+                        .orElse(null);
+                if (found != null) {
+                    return found;
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        return null;
     }
 
     public static Path getCurrentPath() {
@@ -146,6 +224,15 @@ public class ResourcesManager {
 
     public static Path getResourcesPath() {
         return getCurrentPath().resolve(RESOURCE_DIR);
+    }
+
+    /**
+     * Returns the root directory of the installation: either the directory
+     * containing the application jar, or the distribution root when the
+     * launcher is started from {@code <root>/lib}.
+     */
+    public static Path getInstallDir() {
+        return getCurrentPath();
     }
 
     public static Path getToolsPath() {
