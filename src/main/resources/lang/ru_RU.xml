@@ -249,7 +249,7 @@
 <string id="please_select_region">Выберите ваш регион</string>
 <string id="please_select_language">Выберите язык</string>
 <string id="please_select_region_text">В зависимости от региона будут искаться определённые официальные прошивки\nи использоваться соответствующие серверы MIUI.\nВыберите предпочтительный регион.</string>
-<string id="select_if_youre_from">Выберите, если вы из %1$s</string>
+<string id="select_if_youre_from">Выберите, если ваш регион — %1$s</string>
 <string id="selected_region">Выбранный регион: %1$s</string>
 <string id="selected_lang">Выбранный язык: %1$s</string>
 <string id="rom_install_not_allowed">Невозможно установить эту прошивку: %1$s</string>
