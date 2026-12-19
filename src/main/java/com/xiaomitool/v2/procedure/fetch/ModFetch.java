@@ -17,7 +17,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 public class ModFetch {
-    private static final String MAGISK_UPDATE_URL = "https://raw.githubusercontent.com/topjohnwu/magisk_files/master/stable.json";
+    private static final String MAGISK_UPDATE_URL = "https://raw.githubusercontent.com/topjohnwu/magisk-files/master/stable.json";
 
     public static RInstall fetchMagiskStable() {
         return new RInstall() {
@@ -33,7 +33,12 @@ public class ModFetch {
                     Log.info("Magisk latest response: " + response.getBody());
                     JSONObject jsonObject = new JSONObject(response.getBody());
                     JSONObject magiskObj = jsonObject.getJSONObject("magisk");
-                    JSONObject appObj = jsonObject.getJSONObject("app");
+                    JSONObject appObj = jsonObject.optJSONObject("app");
+                    if (appObj == null) {
+                        // Newer Magisk releases ship a single APK that contains both the app and the root zip,
+                        // so the app fields fall back to the magisk entry.
+                        appObj = magiskObj;
+                    }
                     String mUrl = magiskObj.getString("link");
                     String mVersion = magiskObj.getString("version");
                     String aUrl = appObj.getString("link");

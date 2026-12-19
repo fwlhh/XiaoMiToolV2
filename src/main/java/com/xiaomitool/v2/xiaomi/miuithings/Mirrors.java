@@ -8,7 +8,7 @@ import java.util.List;
 
 public class Mirrors {
     public static final String DEFAULT_MIRROR_ENTRY = "MirrorList";
-    public static final String DEFAULT_MIRROR = "http://bigota.d.miui.com";
+    public static final String DEFAULT_MIRROR = "https://cdnorg.d.miui.com";
     List<String> mirrors = new ArrayList<>();
 
     public void addFromJson(JSONArray json) {
