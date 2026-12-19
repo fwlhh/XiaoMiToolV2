@@ -1,6 +1,8 @@
 package com.xiaomitool.v2.xiaomi;
 
 import com.xiaomitool.v2.inet.CustomHttpException;
+import com.xiaomitool.v2.logging.Log;
+import com.xiaomitool.v2.utility.utils.SettingsUtils;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.json.JSONObject;
 
@@ -16,8 +18,13 @@ public class XiaomiKeystore {
     private String deviceId;
     private String pcId;
 
+    /**
+     * Logs the user out: clears the in-memory credentials and removes the
+     * saved session so it is not restored on the next start.
+     */
     public static void clear() {
         instance = new XiaomiKeystore();
+        SettingsUtils.clearSession();
     }
 
     public static String generateDeviceId() {
@@ -54,6 +61,9 @@ public class XiaomiKeystore {
         this.userId = userId;
         this.passToken = passToken;
         this.deviceId = deviceId;
+        // Persist the session as soon as the login completes so it survives
+        // a restart even if the application is killed without a clean exit.
+        SettingsUtils.saveSession(this);
     }
 
     public void setCredentials(String userId, String passToken) {
@@ -105,6 +115,29 @@ public class XiaomiKeystore {
         passToken = object.optString("passToken", null);
         userId = object.optString("userId", null);
         deviceId = object.optString("deviceId", null);
+    }
+
+    /**
+     * Restores the credentials from a previously saved session JSON without
+     * writing it back to disk. Used by {@link SettingsUtils} when loading the
+     * saved session at startup.
+     */
+    public void restoreCredentials(JSONObject object) {
+        if (object == null) {
+            return;
+        }
+        String savedPassToken = object.optString("passToken", null);
+        String savedUserId = object.optString("userId", null);
+        String savedDeviceId = object.optString("deviceId", null);
+        if (savedPassToken == null || savedPassToken.isEmpty() || savedUserId == null || savedUserId.isEmpty()) {
+            Log.warn("Saved session is incomplete, ignoring it");
+            return;
+        }
+        this.passToken = savedPassToken;
+        this.userId = savedUserId;
+        if (savedDeviceId != null && !savedDeviceId.isEmpty()) {
+            this.deviceId = savedDeviceId;
+        }
     }
 
     public boolean isEmpty() {

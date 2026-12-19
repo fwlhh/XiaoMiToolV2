@@ -18,7 +18,6 @@ import com.xiaomitool.v2.utility.utils.UpdateUtils;
 import com.xiaomitool.v2.xiaomi.XiaomiKeystore;
 import javafx.application.Platform;
 import javafx.stage.Stage;
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -143,17 +142,13 @@ public class ToolManager {
         if (pcId != null) {
             SettingsUtils.saveOpt(SettingsUtils.PC_ID, pcId);
         }
-        String saveSession = SettingsUtils.getOpt(SettingsUtils.PREF_SAVE_SESSION);
-        if (!"true".equals(saveSession)) {
-            SettingsUtils.saveOpt(SettingsUtils.SESSION_TOKEN, "null");
+        if (!SettingsUtils.isSessionPersistenceEnabled()) {
             return;
         }
-        String json = XiaomiKeystore.getInstance().getJson();
-        if (json == null) {
-            SettingsUtils.saveOpt(SettingsUtils.SESSION_TOKEN, "null");
+        if (XiaomiKeystore.getInstance().isEmpty()) {
             return;
         }
-        SettingsUtils.saveOptEncrpyted(SettingsUtils.SESSION_TOKEN, json);
+        SettingsUtils.saveSession(XiaomiKeystore.getInstance());
     }
 
     public static void checkLoadSession() {
@@ -161,27 +156,21 @@ public class ToolManager {
         if (pcId != null) {
             XiaomiKeystore.getInstance().setDeviceId(pcId);
         }
-        String saveSession = SettingsUtils.getOpt(SettingsUtils.PREF_SAVE_SESSION);
-        if (!"true".equals(saveSession)) {
+        if (!SettingsUtils.isSessionPersistenceEnabled()) {
             return;
         }
-        String json = SettingsUtils.getOptDecrypted(SettingsUtils.SESSION_TOKEN);
-        if (json == null) {
-            Log.warn("Failed to load old session token");
+        final XiaomiKeystore keystore = XiaomiKeystore.getInstance();
+        if (!SettingsUtils.loadSession(keystore)) {
+            Log.info("No saved Xiaomi session found");
             return;
         }
-        try {
-            JSONObject object = new JSONObject(json);
-            XiaomiKeystore.getInstance().setCredentials(object);
-            Platform.runLater(new Runnable() {
-                @Override
-                public void run() {
-                    LoginController.setLoginNumber(XiaomiKeystore.getInstance().getUserId());
-                }
-            });
-        } catch (Exception e) {
-            Log.warn("Failed to parse old session token: " + e.getMessage());
-        }
+        Log.info("Restored saved Xiaomi session for user " + keystore.getUserId());
+        Platform.runLater(new Runnable() {
+            @Override
+            public void run() {
+                LoginController.setLoginNumber(keystore.getUserId());
+            }
+        });
     }
 
     public static String getRunningInstanceId() {

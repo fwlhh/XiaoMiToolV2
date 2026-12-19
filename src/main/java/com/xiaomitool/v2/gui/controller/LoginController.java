@@ -209,6 +209,19 @@ public class LoginController extends DefaultController {
         BROWSER_AREA = new VisiblePane(CONTENT);
         BROWSER_AREA.add(LOADING_NODE);
         ENGINE = BROWSER.getEngine();
+        // A saved session means the user is already logged in: there is no
+        // need to ask for the credentials again. Close the login window and
+        // keep the restored session.
+        XiaomiKeystore keystore = XiaomiKeystore.getInstance();
+        if (keystore.isLogged() && !keystore.isEmpty()) {
+            Log.info("Session already restored for user " + keystore.getUserId() + ", closing login window");
+            Platform.runLater(() -> {
+                setLoginNumber(keystore.getUserId());
+                WindowManager.toast(LRes.LOGIN_SUCCESS.toString());
+                ToolManager.closeStage(primaryStage);
+            });
+            return;
+        }
         Pointer pointer = new Pointer();
         pointer.pointed = new CookieUtils.EventCookieAdd() {
             @Override
@@ -289,6 +302,8 @@ public class LoginController extends DefaultController {
 
     private void loginDone() {
         Log.info("Logged in succesfulyl: " + userId);
+        // setCredentials() persists the session (when enabled in settings),
+        // so the login survives an application restart.
         XiaomiKeystore.getInstance().setCredentials(userId, passToken, deviceId);
         Platform.runLater(new Runnable() {
             @Override
