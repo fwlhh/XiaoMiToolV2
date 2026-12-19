@@ -4,6 +4,7 @@ import com.xiaomitool.v2.engine.ToolManager;
 import com.xiaomitool.v2.gui.controller.*;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
 import com.xiaomitool.v2.gui.fxml.FxmlManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.visual.OverlayPane;
 import com.xiaomitool.v2.gui.visual.ToastPane;
 import com.xiaomitool.v2.gui.visual.VisiblePane;
@@ -38,7 +39,7 @@ import java.io.IOException;
 public class WindowManager {
     public static final Color XIAOMI_COLOR = Color.rgb(255, 103, 0);
     public static final String XIAOMI_COLOR_HEX = "FF6700";
-    public static final Color DEFAULT_BACKGROUND_COLOR = Color.rgb(245, 245, 245);
+    public static final Color DEFAULT_BACKGROUND_COLOR = Theme.BACKGROUND;
     public static final Background DEFAULT_BACKGROUND = new Background(new BackgroundFill(DEFAULT_BACKGROUND_COLOR, null, null));
     public static final String FRAME_LOGIN = "LoginFrame";
     public static final String FRAME_MAIN = "MainFrame";
@@ -48,7 +49,7 @@ public class WindowManager {
     public static final String DEFAULT_TITLE = "XiaoMiTool V2";
     private static final String FRAME_POPUP = "Popup";
     private static final Image ICON_IMAGE = DrawableManager.getResourceImage("icon.png");
-    private static final DropShadow windowDropShadow = new DropShadow(10, 1, 1, Color.gray(0.7));
+    private static final DropShadow windowDropShadow = new DropShadow(22, 0, 10, Color.rgb(0, 0, 0, 0.55));
     private static Stage mainStage;
     private static ToastPane toastPane;
     private static OverlayPane mainOverlay;
@@ -93,14 +94,27 @@ public class WindowManager {
         if (Platform.isFxApplicationThread()) {
             mainVisiblePane.saveStack(!deleteUnder);
             mainVisiblePane.add(node);
+            applyThemeToNode(node);
         } else {
             Platform.runLater(new Runnable() {
                 @Override
                 public void run() {
                     mainVisiblePane.saveStack(!deleteUnder);
                     mainVisiblePane.add(node);
+                    applyThemeToNode(node);
                 }
             });
+        }
+    }
+
+    /**
+     * Nodes added to the main content after the window was created (for
+     * example the disclaimer screen) are styled on insertion, so every screen
+     * of the application gets the dark palette.
+     */
+    private static void applyThemeToNode(Node node) {
+        if (node instanceof Parent) {
+            Theme.applyToNode(node);
         }
     }
 
@@ -151,6 +165,8 @@ public class WindowManager {
     public static void launchMain(Stage primaryStage, RunnableMessage onBeforeClose) {
         mainStage = primaryStage;
         mainWindowController = new MainWindowController();
+        mainOverlay = new OverlayPane();
+        toastPane = new ToastPane(mainOverlay, 300, 20, 10, 100, 1500);
         launchWindow(FRAME_MAIN, mainWindowController, primaryStage);
         mainWindowController.setOnBeforeClose(onBeforeClose);
         primaryStage.setOnCloseRequest(event -> {
@@ -229,7 +245,7 @@ public class WindowManager {
         }
         if (root instanceof Pane) {
             ((Pane) root).setBackground(background);
-            if (isMain) {
+            if (isMain && mainOverlay == null) {
                 mainOverlay = new OverlayPane();
                 toastPane = new ToastPane(mainOverlay, 300, 20, 10, 100, 1500);
             }
@@ -245,10 +261,14 @@ public class WindowManager {
             }
             pane.setStyle("-fx-background-color: rgba(0, 0, 0, 0.0);");
             root.setEffect(windowDropShadow);
-            pane.setPadding(new Insets(10));
+            pane.setPadding(new Insets(14));
             realRoot = pane;
         }
         scene = new Scene(realRoot);
+        // apply() runs once the scene graph is fully built, and again after
+        // showing because JavaFX creates the skins lazily and some inline
+        // styles are re-evaluated by the first layout pass.
+        Theme.apply(scene);
         if (ICON_IMAGE != null) {
             primaryStage.getIcons().add(ICON_IMAGE);
         }
@@ -265,6 +285,8 @@ public class WindowManager {
 
         }
         ToolManager.showStage(primaryStage);
+        primaryStage.getScene().getRoot().applyCss();
+        Theme.apply(scene);
         if (!isMain) {
             centerStage(primaryStage);
         }

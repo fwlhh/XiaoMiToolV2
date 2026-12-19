@@ -3,6 +3,8 @@ package com.xiaomitool.v2.gui.controller;
 import com.xiaomitool.v2.engine.ToolManager;
 import com.xiaomitool.v2.gui.GuiObjects;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
+import com.xiaomitool.v2.gui.visual.CustomButton;
 import com.xiaomitool.v2.gui.visual.LoadingAnimation;
 import com.xiaomitool.v2.gui.visual.TextScrollPane;
 import com.xiaomitool.v2.gui.visual.VisiblePane;
@@ -23,6 +25,7 @@ import javafx.scene.control.Label;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
@@ -37,6 +40,8 @@ import java.util.Locale;
 
 public class LoginController extends DefaultController {
     private static final String LOGIN_URL = "https://account.xiaomi.com/pass/serviceLogin?sid=passport&json=false&passive=true&hidden=false&_snsDefault=facebook&_locale=" + Locale.getDefault().getLanguage().toLowerCase();
+    private static final int MAX_LOAD_ATTEMPTS = 4;
+    private static final long RETRY_DELAY_MILLIS = 1200;
     private static boolean loggedIn = false;
     private static Thread loginThread = null;
     @FXML
@@ -56,6 +61,7 @@ public class LoginController extends DefaultController {
     private boolean isWhyLogin = false;
     private TextScrollPane WHY_LOGIN_TEXT = null;
     private boolean loadingLocalContent = false;
+    private int loadAttempts = 0;
 
     public static boolean isLogged() {
         return loggedIn;
@@ -176,6 +182,7 @@ public class LoginController extends DefaultController {
 
     private void initText() {
         WHY_LOGIN.setText(LRes.LOGIN_WHY_LOGIN.toString());
+        WHY_LOGIN.setTextFill(Theme.ACCENT_HOVER);
     }
 
     private void initOnClick() {
@@ -202,7 +209,6 @@ public class LoginController extends DefaultController {
         BROWSER_AREA = new VisiblePane(CONTENT);
         BROWSER_AREA.add(LOADING_NODE);
         ENGINE = BROWSER.getEngine();
-        ENGINE.load(LOGIN_URL);
         Pointer pointer = new Pointer();
         pointer.pointed = new CookieUtils.EventCookieAdd() {
             @Override
@@ -233,11 +239,52 @@ public class LoginController extends DefaultController {
             if (Worker.State.RUNNING.equals(newValue)) {
                 setLoadingPage();
             } else if (Worker.State.FAILED.equals(newValue)) {
-                setErrorPage();
+                onLoadFailed();
             } else if (Worker.State.SUCCEEDED.equals(newValue)) {
+                loadAttempts = 0;
                 setBrowserPage();
             }
         });
+        loadLoginPage();
+    }
+
+    private void loadLoginPage() {
+        loadAttempts++;
+        Log.info("Loading login page, attempt " + loadAttempts + " of " + MAX_LOAD_ATTEMPTS);
+        ENGINE.load(LOGIN_URL);
+    }
+
+    /**
+     * The Xiaomi account host sometimes drops the TLS handshake of the
+     * JavaFX WebView engine (java.lang.Throwable: SSL handshake failed), while
+     * a fresh request usually succeeds. Retry a few times before showing the
+     * connection error, and offer a manual retry as well.
+     */
+    private void onLoadFailed() {
+        Throwable error = ENGINE.getLoadWorker().getException();
+        Log.warn("Login page load failed (attempt " + loadAttempts + " of " + MAX_LOAD_ATTEMPTS + "): " + error);
+        if (loadAttempts < MAX_LOAD_ATTEMPTS) {
+            setLoadingPage();
+            Thread retryThread = new Thread(() -> {
+                try {
+                    Thread.sleep(RETRY_DELAY_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                Platform.runLater(this::loadLoginPage);
+            }, "LoginRetry");
+            retryThread.setDaemon(true);
+            retryThread.start();
+            return;
+        }
+        setErrorPage();
+    }
+
+    private void retryLogin() {
+        loadAttempts = 0;
+        setLoadingPage();
+        loadLoginPage();
     }
 
     private void loginDone() {
@@ -261,9 +308,28 @@ public class LoginController extends DefaultController {
 
     private void setErrorPage() {
         loadingLocalContent = true;
-        ENGINE.loadContent("Connection error!");
-        setBrowserPage();
+        Text title = new Text("Connection error");
+        title.setFill(Theme.TEXT);
+        title.setFont(Font.font(18));
+        Text description = new Text("The Xiaomi account page could not be loaded. Check your internet connection and try again.");
+        description.setFill(Theme.TEXT_SECONDARY);
+        description.setFont(Font.font(13));
+        description.setWrappingWidth(380);
+        description.setTextAlignment(TextAlignment.CENTER);
+        CustomButton retry = new CustomButton("Try again");
+        retry.setOnAction(event -> retryLogin());
+        VBox box = new VBox(14, title, description, retry);
+        box.setAlignment(javafx.geometry.Pos.CENTER);
+        box.setPadding(new Insets(40));
+        setBrowserContent(box);
         loadingLocalContent = false;
+    }
+
+    private void setBrowserContent(Node node) {
+        CURRENT_NODE = node;
+        if (!isWhyLogin) {
+            BROWSER_AREA.add(CURRENT_NODE);
+        }
     }
 
     private void setBrowserPage() {

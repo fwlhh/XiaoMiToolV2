@@ -5,6 +5,7 @@ import com.xiaomitool.v2.engine.ToolRunner;
 import com.xiaomitool.v2.gui.GuiObjects;
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.WindowManager;
+import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.visual.VisiblePane;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.utils.InetUtils;
@@ -75,6 +76,8 @@ public class MainWindowController extends DefaultController {
         VERSION_NUMBER.setText(version);
         TRANSLATED_LINK.setText(LRes.TRANSLATOR.toString());
         LOGIN_LINK.setText(LRes.LOGIN.toString());
+        TRANSLATED_LINK.setTextFill(Theme.ACCENT_HOVER);
+        LOGIN_LINK.setTextFill(Theme.ACCENT_HOVER);
         GuiUtils.tooltip(IMG_SETTINGS, LRes.TIP_WINDOW_SETTINGS);
         translateUrl = LRes.TRANSLATOR_URL.toString();
     }
