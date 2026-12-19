@@ -34,7 +34,32 @@ public class SettingsUtils extends HashMap<String, String> {
     public static final String LANGUAGE = "language";
     public static final String lineSeparator = System.lineSeparator();
     public static final String fileSeparator = File.separator;
-    private static final Path settingsPath = ResourcesManager.getTmpPath().resolve("settings.app");
+    /**
+     * Directory that holds the user configuration (settings and the saved
+     * login session). It lives in the user's home directory rather than in the
+     * temporary directory of the installation, so it survives restarts and
+     * reinstallations of the application, and stays private to the user.
+     */
+    private static Path settingsDir() {
+        String home = System.getProperty("user.home");
+        Path base = (home == null || home.isEmpty()) ? ResourcesManager.getTmpPath() : Paths.get(home, ".xiaomitool");
+        try {
+            Files.createDirectories(base);
+            return base;
+        } catch (IOException e) {
+            Log.warn("Cannot create settings dir " + base + ": " + e.getMessage());
+            return ResourcesManager.getTmpPath();
+        }
+    }
+
+    private static Path settingsPath() {
+        return settingsDir().resolve("settings.app");
+    }
+
+    private static Path legacySettingsPath() {
+        return ResourcesManager.getTmpPath().resolve("settings.app");
+    }
+
     private static final SettingsUtils instance = new SettingsUtils();
     private static boolean loaded = false, toSave = false;
     private static Region selectedRegion = null;
@@ -44,9 +69,18 @@ public class SettingsUtils extends HashMap<String, String> {
             return;
         }
         loaded = true;
-        if (Files.exists(settingsPath) && Files.isRegularFile(settingsPath)) {
+        Path file = settingsPath();
+        if (!Files.exists(file) || !Files.isRegularFile(file)) {
+            // Migrate settings written by older builds that kept them inside
+            // the installation tmp directory.
+            Path legacy = legacySettingsPath();
+            if (Files.exists(legacy) && Files.isRegularFile(legacy)) {
+                file = legacy;
+            }
+        }
+        if (Files.exists(file) && Files.isRegularFile(file)) {
             try {
-                loadFileSettings(settingsPath);
+                loadFileSettings(file);
             } catch (IOException e) {
                 Log.error("Failed to load settings file: " + e.getMessage());
             }
@@ -127,9 +161,90 @@ public class SettingsUtils extends HashMap<String, String> {
         }
         String data = builder.toString().trim();
         try {
-            FileUtils.writeAll(settingsPath.toFile(), data);
+            Path file = settingsPath();
+            FileUtils.writeAll(file.toFile(), data);
+            try {
+                Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            } catch (Throwable ignored) {
+                // Not a POSIX filesystem: keep the default permissions.
+            }
         } catch (IOException e) {
             Log.error("Failed to save settings file: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Returns true when the user wants the Xiaomi login session to be kept
+     * between runs. Session persistence is enabled by default; the setting in
+     * the settings window ("Save user login session") can turn it off.
+     */
+    public static boolean isSessionPersistenceEnabled() {
+        String saveSession = getOpt(PREF_SAVE_SESSION);
+        if (saveSession == null) {
+            return true;
+        }
+        return !"false".equalsIgnoreCase(saveSession);
+    }
+
+    public static void setSessionPersistenceEnabled(boolean enabled) {
+        saveOpt(PREF_SAVE_SESSION, enabled ? "true" : "false");
+        if (!enabled) {
+            clearSession();
+        } else {
+            saveSession(XiaomiKeystore.getInstance());
+        }
+        save();
+    }
+
+    /**
+     * Stores the current Xiaomi credentials on disk (encrypted). Called right
+     * after a successful login and on a clean exit.
+     */
+    public static void saveSession(XiaomiKeystore keystore) {
+        if (keystore == null || keystore.isEmpty()) {
+            return;
+        }
+        if (!isSessionPersistenceEnabled()) {
+            return;
+        }
+        String json = keystore.getJson();
+        if (json == null) {
+            return;
+        }
+        saveOptEncrpyted(SESSION_TOKEN, json);
+        toSave = true;
+        save();
+    }
+
+    /**
+     * Removes the saved session from memory and from the settings file.
+     */
+    public static void clearSession() {
+        instance.remove(SESSION_TOKEN);
+        instance.remove(SESSION_TOKEN + ".key");
+        toSave = true;
+        save();
+    }
+
+    /**
+     * Restores the saved Xiaomi session into the given keystore, if any.
+     *
+     * @return true when a saved session was restored.
+     */
+    public static boolean loadSession(XiaomiKeystore keystore) {
+        if (keystore == null || !isSessionPersistenceEnabled()) {
+            return false;
+        }
+        String json = getOptDecrypted(SESSION_TOKEN);
+        if (json == null) {
+            return false;
+        }
+        try {
+            keystore.restoreCredentials(new org.json.JSONObject(json));
+            return keystore.getUserId() != null && keystore.getPassToken() != null;
+        } catch (Exception e) {
+            Log.warn("Failed to parse saved session: " + e.getMessage());
+            return false;
         }
     }
 
@@ -184,14 +299,35 @@ public class SettingsUtils extends HashMap<String, String> {
     public static void setRegion(Region region) {
         selectedRegion = region;
         instance.put(REGION, region.toString());
+        toSave = true;
+        save();
     }
 
+    /**
+     * Returns the preferred language code. When the user has not chosen a
+     * language yet, the language of the operating system is used if the tool
+     * ships a translation for it (for example Russian for a Russian system).
+     */
     public static String getLanguage() {
-        return instance.get(LANGUAGE);
+        String lang = instance.get(LANGUAGE);
+        if (lang != null) {
+            return lang;
+        }
+        String sys = java.util.Locale.getDefault().getLanguage();
+        if (sys != null) {
+            for (String[] bundled : Lang.getBundledLanguages()) {
+                if (bundled[0].toLowerCase().startsWith(sys.toLowerCase() + "_")) {
+                    return bundled[0];
+                }
+            }
+        }
+        return null;
     }
 
     public static void setLanguage(String langCode) {
         instance.put(LANGUAGE, langCode);
+        toSave = true;
+        save();
         Lang.load();
         MainWindowController mainWindowController = MainWindowController.getInstance();
         if (mainWindowController != null) {

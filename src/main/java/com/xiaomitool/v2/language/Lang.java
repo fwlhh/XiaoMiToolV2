@@ -33,6 +33,15 @@ import java.util.*;
 public class Lang {
     private static final String STRING_ELEMNENT_NAME = "string";
     private static final String STRING_ID = "id";
+    /**
+     * Languages that ship with the tool, so the UI works without internet
+     * access and without relying on the (now unreliable) online lang server.
+     * The name is what is shown in the language combo box.
+     */
+    private static final String[][] BUNDLED_LANGUAGES = {
+            {"en_US", "English"},
+            {"ru_RU", "Русский"},
+    };
     private static HashMap<String, LinkedHashMap<String, RegionLanguage>> loadedLanguages = new HashMap<>();
     private static HashMap<String, String> dictionary = new HashMap<>();
     private static String langHost = null;
@@ -40,22 +49,78 @@ public class Lang {
     public static void initOnlineLangs(String host) throws CustomHttpException {
         langHost = host + "/lang";
         String indexPath = langHost + "/index.json";
-        JSONArray data = new JSONArray(EasyHttp.get(indexPath).getBody());
-        for (int i = 0; i < data.length(); ++i) {
-            JSONObject entry = data.getJSONObject(i);
-            RegionLanguage rl = RegionLanguage.fromJsonEntry(entry);
-            LinkedHashMap<String, RegionLanguage> subMap = loadedLanguages.computeIfAbsent(rl.getLangCode(), k -> new LinkedHashMap<>());
-            subMap.put(rl.getRegionCode(), rl);
+        try {
+            JSONArray data = new JSONArray(EasyHttp.get(indexPath).getBody());
+            for (int i = 0; i < data.length(); ++i) {
+                JSONObject entry = data.getJSONObject(i);
+                RegionLanguage rl = RegionLanguage.fromJsonEntry(entry);
+                registerLanguage(rl);
+            }
+        } catch (Exception e) {
+            Log.warn("Failed to load online languages index: " + e.getMessage());
+        }
+        registerBundledLanguages();
+    }
+
+    private static void registerLanguage(RegionLanguage rl) {
+        LinkedHashMap<String, RegionLanguage> subMap = loadedLanguages.computeIfAbsent(rl.getLangCode(), k -> new LinkedHashMap<>());
+        subMap.put(rl.getRegionCode(), rl);
+    }
+
+    /**
+     * Makes sure the languages shipped inside the tool are always offered in
+     * the settings window, even when the online language index is unreachable.
+     */
+    private static void registerBundledLanguages() {
+        for (String[] bundled : BUNDLED_LANGUAGES) {
+            String[] parts = bundled[0].split("_", 2);
+            String lang = parts[0];
+            String reg = parts.length > 1 ? parts[1] : "";
+            RegionLanguage existing = getBestFittingRegionLanguage(lang, reg);
+            if (existing != null) {
+                // Prefer the name bundled with the tool for the language
+                // shipped inside it (for example "Русский" instead of "русский").
+                existing.lang_name = bundled[1];
+                existing.region_name = bundled[1];
+                continue;
+            }
+            RegionLanguage rl = new RegionLanguage(lang, reg, bundled[1], bundled[1]);
+            rl.mhash = null;
+            registerLanguage(rl);
         }
     }
 
+    /**
+     * Returns the language codes and names shipped with the tool, as pairs
+     * {code, name}.
+     */
+    public static String[][] getBundledLanguages() {
+        return BUNDLED_LANGUAGES;
+    }
+
+    public static String getBundledLangName(String langCode) {
+        if (langCode == null) {
+            return null;
+        }
+        for (String[] bundled : BUNDLED_LANGUAGES) {
+            if (bundled[0].equalsIgnoreCase(langCode)) {
+                return bundled[1];
+            }
+        }
+        return null;
+    }
+
     public static List<Pair<String, String>> getComboChoices() {
+        registerBundledLanguages();
         List<Pair<String, String>> result = new ArrayList<>();
         for (LinkedHashMap<String, RegionLanguage> langEntry : loadedLanguages.values()) {
             boolean fullName = langEntry.size() > 1;
             for (RegionLanguage regLang : langEntry.values()) {
                 String name = regLang.getLangName();
-                if (fullName) {
+                // Bundled languages have a single region, so the region name
+                // would only duplicate the language name ("Русский (Русский)").
+                boolean bundled = getBundledLangName(regLang.toLocaleCode()) != null;
+                if (fullName && !bundled) {
                     name += " (" + regLang.getRegionName() + ")";
                 }
                 result.add(new Pair<>(regLang.toLocaleCode(), name));
@@ -131,7 +196,24 @@ public class Lang {
         Log.info("Loading language from file: " + filepath.toString());
     }
 
+    private static void loadFromBundledResource(String langCode) throws Exception {
+        String resource = "/lang/" + langCode + ".xml";
+        InputStream in = Lang.class.getResourceAsStream(resource);
+        if (in == null) {
+            throw new Exception("Bundled lang file not found: " + resource);
+        }
+        try {
+            loadFromInputStream(in);
+        } finally {
+            in.close();
+        }
+        Log.info("Loading bundled language: " + langCode);
+    }
+
     public static void load() {
+        // The language list is needed to resolve the system language even
+        // when the online index could not be loaded at startup.
+        registerBundledLanguages();
         String langCode = SettingsUtils.getLanguage();
         if (tryLoadLangCode(langCode)) {
             return;
@@ -142,6 +224,12 @@ public class Lang {
         }
         if (tryLoadLangCode("en_US")) {
             return;
+        }
+        try {
+            loadFromBundledResource("en_US");
+            return;
+        } catch (Exception e) {
+            Log.warn("Failed to load bundled english lang: " + e.getMessage());
         }
         Log.warn("Failed to load system or choice lang, switch to english");
         dictionary = null;
@@ -160,8 +248,15 @@ public class Lang {
             rightHash = rl.getHash();
         }
         Path localFile = ResourcesManager.getLangFilePath(langCode);
+        boolean bundled = ResourcesManager.isBundledLang(langCode);
         boolean present = Files.exists(localFile);
-        if (rightHash != null) {
+        if (!present && bundled) {
+            // The installation directory may be read-only (for example an
+            // .app bundle): load the language straight from the classpath.
+            loadFromBundledResource(langCode);
+            return;
+        }
+        if (rightHash != null && !bundled) {
             boolean needToDownload = true;
             if (present) {
                 String md5 = "";

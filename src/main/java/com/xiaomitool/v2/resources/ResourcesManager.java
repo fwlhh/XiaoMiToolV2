@@ -305,6 +305,25 @@ public class ResourcesManager {
         return getLangPath().resolve(lang + ".xml");
     }
 
+    /**
+     * Returns true when the language is shipped with the tool (as a resource
+     * in the jar) and does not need to be downloaded from the online server.
+     */
+    public static boolean isBundledLang(String lang) {
+        if (lang == null) {
+            return false;
+        }
+        return ResourcesManager.class.getResource("/lang/" + lang + ".xml") != null;
+    }
+
+    /**
+     * Returns true when the bundled language file is also available on disk,
+     * so it can be loaded directly from the installation directory.
+     */
+    public static boolean hasBundledLangOnDisk(String lang) {
+        return isBundledLang(lang) && Files.exists(getLangFilePath(lang));
+    }
+
     public static Path getDriverPath() {
         return getResourcesPath().resolve(DRIVER_DIR);
     }

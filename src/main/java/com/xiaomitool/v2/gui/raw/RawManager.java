@@ -18,7 +18,7 @@ public class RawManager {
     }
 
     public static String getRawString(String resource) throws IOException {
-        return new String(getRawBytes(resource));
+        return new String(getRawBytes(resource), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     public static URL getRawURI(String resource) {
@@ -26,8 +26,18 @@ public class RawManager {
     }
 
     public static String getDisclaimer() {
+        // Prefer the disclaimer in the language of the interface when one is
+        // available (for example Disclaimer.ru.txt for Russian).
+        String lang = java.util.Locale.getDefault().getLanguage();
+        String localized = "Disclaimer." + lang + ".txt";
         try {
-            return RawManager.getRawString(RawManager.DISCLAIMER);
+            if (lang != null && !lang.isEmpty() && RawManager.class.getResource(localized) != null) {
+                return new String(getRawBytes(localized), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (IOException ignored) {
+        }
+        try {
+            return new String(getRawBytes(RawManager.DISCLAIMER), java.nio.charset.StandardCharsets.UTF_8);
         } catch (IOException e) {
             return "Failed to get disclaimer: " + e.getMessage();
         }

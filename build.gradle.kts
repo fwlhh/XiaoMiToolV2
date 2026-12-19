@@ -114,6 +114,12 @@ val installDist by tasks.existing(Sync::class) {
                 include("adb", "fastboot")
                 into("res/tools")
             }
+            // Languages shipped with the tool (English and Russian) are also
+            // copied next to the installation so the UI works offline.
+            from("src/main/resources/lang") {
+                include("*.xml")
+                into("res/lang")
+            }
             into(installDir)
         }
         // Make sure the bundled adb/fastboot binaries keep their executable bit.
