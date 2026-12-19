@@ -14,7 +14,7 @@ plugins {
 }
 
 group = "com.xiaomitool"
-version = "2.0.0"
+version = "2.1.0"
 
 repositories {
     flatDir {
@@ -91,12 +91,6 @@ application {
     applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8")
 }
 
-tasks.named<CreateStartScripts>("startScripts") {
-    // The default start script name is derived from applicationName; keep the
-    // directory name stable for scripts/docs that reference it.
-    applicationName = "XiaoMiToolV2"
-}
-
 /**
  * Creates a self-contained, runnable directory (lib/ + res/ + launcher script)
  * under build/install/XiaoMiToolV2. Run it with:
@@ -114,8 +108,9 @@ val installDist by tasks.existing(Sync::class) {
                 include("adb", "fastboot")
                 into("res/tools")
             }
-            // Languages shipped with the tool (English and Russian) are also
-            // copied next to the installation so the UI works offline.
+            // Languages shipped with the tool (English, Russian, Hindi,
+            // Kazakh) are also copied next to the installation so the UI
+            // works offline.
             from("src/main/resources/lang") {
                 include("*.xml")
                 into("res/lang")
@@ -123,8 +118,123 @@ val installDist by tasks.existing(Sync::class) {
             into(installDir)
         }
         // Make sure the bundled adb/fastboot binaries keep their executable bit.
-        listOf("adb", "fastboot").forEach { tool ->
-            installDir.resolve("res/tools/$tool").setExecutable(true, false)
+        if (!org.gradle.internal.os.OperatingSystem.current().isWindows) {
+            listOf("adb", "fastboot").forEach { tool ->
+                installDir.resolve("res/tools/$tool").setExecutable(true, false)
+            }
         }
     }
+}
+
+/**
+ * Builds a macOS application bundle (XiaoMiToolV2.app) from the installDist
+ * output. The bundle is self-contained: it embeds a trimmed Java runtime
+ * (created with jlink when a JDK with jlink is available) so users do not
+ * need to install Java, and carries the JavaFX native libraries for the
+ * target architecture.
+ *
+ *   ./gradlew macAppDist
+ *   ./gradlew macAppZip      (also creates build/distributions/XiaoMiToolV2-<version>-macOS-<arch>.zip)
+ */
+val macAppName = "XiaoMiToolV2.app"
+val macAppDist by tasks.registering {
+    dependsOn(installDist)
+    val installDir = layout.buildDirectory.dir("install/XiaoMiToolV2")
+    val outDir = layout.buildDirectory.dir("macApp")
+    val isArm = System.getProperty("os.arch").toLowerCase().let { it == "aarch64" || it == "arm64" }
+    val archPriority = if (isArm) "<string>arm64</string><string>x86_64</string>" else "<string>x86_64</string><string>arm64</string>"
+    val version = project.version.toString()
+    inputs.dir(installDir)
+    outputs.dir(outDir)
+    doLast {
+        val appDir = outDir.get().asFile.resolve(macAppName)
+        appDir.deleteRecursively()
+        val contents = appDir.resolve("Contents")
+        val macos = contents.resolve("MacOS")
+        val resources = contents.resolve("Resources")
+        val app = resources.resolve("app")
+        val java = contents.resolve("Java")
+        macos.mkdirs(); app.mkdirs()
+        // Keep bin/ and lib/ too: the fallback launcher (no jlink) runs bin/XiaoMiToolV2.
+        copy { from(installDir.get().asFile) { exclude("res/tmp/**") }; into(app) }
+        // Embedded runtime. JavaFX is on the classpath (not the module path),
+        // so only the JDK modules used by the tool and JavaFX are needed.
+        val jdkHome = System.getProperty("java.home")
+        val jlink = File(jdkHome, "bin/jlink")
+        val bundledRuntime = jlink.exists() && run {
+            val cmd = listOf(
+                jlink.absolutePath,
+                "--add-modules", "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.security.jgss,java.sql,java.transaction.xa,java.xml,jdk.crypto.ec,jdk.unsupported,jdk.zipfs,jdk.localedata",
+                "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=2",
+                "--output", java.absolutePath
+            )
+            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            val ok = proc.waitFor() == 0
+            if (!ok) logger.warn("jlink failed, the app will use the system Java: $out")
+            ok
+        }
+        fun writeExecutable(file: java.io.File, text: String) {
+            file.parentFile.mkdirs()
+            file.writeText(text)
+            file.setExecutable(true, false)
+        }
+        if (bundledRuntime) {
+            // The JDK launcher looks for the main class on the classpath; the
+            // app's start script classpath is mirrored here.
+            writeExecutable(macos.resolve("XiaoMiToolV2"), """
+                |#!/bin/sh
+                |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
+                |JAVA="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Java/bin" && pwd)/java"
+                |exec "${'$'}JAVA" -Dfile.encoding=UTF-8 -Xdock:name="XiaoMiTool V2" -cp "${'$'}APP/lib/*" com.xiaomitool.v2.gui.Launcher "${'$'}@"
+                |""".trimMargin())
+        } else {
+            writeExecutable(macos.resolve("XiaoMiToolV2"), """
+                |#!/bin/sh
+                |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
+                |exec "${'$'}APP/bin/XiaoMiToolV2" "${'$'}@"
+                |""".trimMargin())
+        }
+        contents.resolve("Info.plist").writeText("""
+            |<?xml version="1.0" encoding="UTF-8"?>
+            |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            |<plist version="1.0">
+            |<dict>
+            |    <key>CFBundleName</key><string>XiaoMiTool V2</string>
+            |    <key>CFBundleDisplayName</key><string>XiaoMiTool V2</string>
+            |    <key>CFBundleIdentifier</key><string>com.xiaomitool.v2</string>
+            |    <key>CFBundleVersion</key><string>$version</string>
+            |    <key>CFBundleShortVersionString</key><string>$version</string>
+            |    <key>CFBundleExecutable</key><string>XiaoMiToolV2</string>
+            |    <key>CFBundlePackageType</key><string>APPL</string>
+            |    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            |    <key>CFBundleSignature</key><string>????</string>
+            |    <key>LSMinimumSystemVersion</key><string>11.0</string>
+            |    <key>NSHighResolutionCapable</key><true/>
+            |    <key>LSArchitecturePriority</key><array>$archPriority</array>
+            |</dict>
+            |</plist>
+            |""".trimMargin())
+        // Optional: ad-hoc code signature so Gatekeeper allows the bundle to
+        // be opened locally after downloading (no Developer ID needed).
+        val codesign = File("/usr/bin/codesign")
+        if (codesign.exists()) {
+            val proc = ProcessBuilder(codesign.absolutePath, "--force", "--deep", "--sign", "-", appDir.absolutePath)
+                .redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            if (proc.waitFor() != 0) logger.warn("codesign failed: $out")
+        }
+        logger.lifecycle("macOS app bundle: " + appDir)
+    }
+}
+
+val macAppZip by tasks.registering(Zip::class) {
+    dependsOn(macAppDist)
+    val arch = System.getProperty("os.arch").toLowerCase().let { if (it == "aarch64" || it == "arm64") "arm64" else "x64" }
+    archiveFileName.set("XiaoMiToolV2-${project.version}-macOS-$arch.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(layout.buildDirectory.dir("macApp")) { into("XiaoMiToolV2") }
+    // Keep the executable bits and symlinks of the embedded runtime.
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
