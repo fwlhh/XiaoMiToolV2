@@ -63,6 +63,10 @@ public class SplashScreen extends Preloader {
         Scene scene = new Scene(root, WIDTH, HEIGHT);
         scene.setFill(Color.TRANSPARENT);
         primaryStage.setTitle(this.title);
+        Image icon = DrawableManager.getResourceImage("icon.png");
+        if (icon != null) {
+            primaryStage.getIcons().add(icon);
+        }
         primaryStage.initStyle(StageStyle.TRANSPARENT);
         primaryStage.setScene(scene);
         primaryStage.setAlwaysOnTop(true);

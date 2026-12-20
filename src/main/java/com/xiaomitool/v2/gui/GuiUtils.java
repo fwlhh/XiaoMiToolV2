@@ -39,6 +39,35 @@ public class GuiUtils {
         // Load bundled fonts (Inter + Noto Sans Devanagari) so all bundled
         // languages, including Hindi, render correctly everywhere.
         Theme.registerBundledFonts();
+        setDockIcon();
+    }
+
+    /**
+     * Sets the Dock / application-switcher icon from the bundled icon.png.
+     * The .app launcher also passes -Xdock:icon, but that only covers the
+     * bundle start script; this call makes the orange mi icon show up in the
+     * Dock and the Cmd+Tab switcher even when the app is started from the
+     * Gradle distribution (bin/XiaoMiToolV2) or from an IDE.
+     */
+    private static void setDockIcon() {
+        Platform.runLater(() -> {
+            try {
+                javafx.scene.image.Image icon = com.xiaomitool.v2.gui.drawable.DrawableManager.getResourceImage("icon.png");
+                if (icon == null || !java.awt.Taskbar.isTaskbarSupported()) {
+                    return;
+                }
+                java.awt.Taskbar taskbar = java.awt.Taskbar.getTaskbar();
+                if (!taskbar.isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
+                    return;
+                }
+                java.awt.Image awtIcon = javafx.embed.swing.SwingFXUtils.fromFXImage(icon, null);
+                if (awtIcon != null) {
+                    taskbar.setIconImage(awtIcon);
+                }
+            } catch (Throwable t) {
+                Log.warn("Cannot set the macOS Dock icon: " + t.getMessage());
+            }
+        });
     }
 
     public static void setViewportChange(ImageView image, GetViewport func) {

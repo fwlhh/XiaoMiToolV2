@@ -9,6 +9,9 @@ public class MainWindow extends Application {
     private static String[] arguments;
 
     public static void main(String[] args) {
+        // Application menu name on macOS (must be set before the JavaFX
+        // toolkit initializes).
+        System.setProperty("apple.awt.application.name", "XiaoMiTool V2");
         arguments = args;
         launch(args);
     }

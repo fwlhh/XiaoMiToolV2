@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ToolManager {
-    public static final String TOOL_VERSION = "2.1.0";
+    public static final String TOOL_VERSION = "2.2.1";
     public static final String URL_DONATION = "https://www.xiaomitool.com/V2/donate";
     public static final String TOOL_VERSION_EX = "macOS";
     public static final String XMT_HOST = "https://www.xiaomitool.com/V2";

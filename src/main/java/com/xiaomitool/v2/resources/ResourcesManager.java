@@ -28,7 +28,7 @@ public class ResourcesManager {
     private static final String ADB_EXE = "adb";
     private static final String FASTBOOT_EXE = "fastboot";
     private static final String XIAOMITOOL_JAR = "XiaoMiTool.jar";
-    private static final String APP_VERSION = "2.1.0";
+    private static final String APP_VERSION = "2.2.1";
     /**
      * Languages shipped with the tool (must match Lang.BUNDLED_LANGUAGES).
      */

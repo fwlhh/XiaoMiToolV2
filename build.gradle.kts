@@ -1,3 +1,12 @@
+import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+
 /*
  * Gradle build for XiaoMiTool V2.
  *
@@ -14,7 +23,41 @@ plugins {
 }
 
 group = "com.xiaomitool"
-version = "2.1.0"
+version = "2.2.1"
+
+/**
+ * Deletes a build directory tree without following symbolic links and
+ * refuses paths outside the Gradle build directory.
+ *
+ * Symlinks (such as the `Applications` link staged for the DMG window) are
+ * removed as links themselves and never descended into.
+ */
+fun deleteDirSafely(target: File, allowedRoot: File) {
+    val path = target.toPath().toAbsolutePath().normalize()
+    val root = allowedRoot.toPath().toAbsolutePath().normalize()
+    if (!path.startsWith(root)) {
+        throw GradleException("Refusing to delete outside $root: $path")
+    }
+    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+    if (Files.isSymbolicLink(path)) {
+        Files.deleteIfExists(path)
+        return
+    }
+    Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (!file.toAbsolutePath().normalize().startsWith(root)) {
+                throw IOException("Refusing to delete symlink target outside $root: $file")
+            }
+            Files.deleteIfExists(file)
+            return FileVisitResult.CONTINUE
+        }
+
+        override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+            Files.deleteIfExists(dir)
+            return FileVisitResult.CONTINUE
+        }
+    })
+}
 
 repositories {
     flatDir {
@@ -148,7 +191,7 @@ val macAppDist by tasks.registering {
     outputs.dir(outDir)
     doLast {
         val appDir = outDir.get().asFile.resolve(macAppName)
-        appDir.deleteRecursively()
+        deleteDirSafely(appDir, layout.buildDirectory.get().asFile)
         val contents = appDir.resolve("Contents")
         val macos = contents.resolve("MacOS")
         val resources = contents.resolve("Resources")
@@ -188,12 +231,16 @@ val macAppDist by tasks.registering {
                 |#!/bin/sh
                 |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
                 |JAVA="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/Java/bin" && pwd)/java"
-                |exec "${'$'}JAVA" -Dfile.encoding=UTF-8 -Xdock:name="XiaoMiTool V2" -cp "${'$'}APP/lib/*" com.xiaomitool.v2.gui.Launcher "${'$'}@"
+                |ICON="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources" && pwd)/AppIcon.icns"
+                |exec "${'$'}JAVA" -Dfile.encoding=UTF-8 -Dapple.awt.application.name="XiaoMiTool V2" -Xdock:name="XiaoMiTool V2" -Xdock:icon="${'$'}ICON" -cp "${'$'}APP/lib/*" com.xiaomitool.v2.gui.Launcher "${'$'}@"
                 |""".trimMargin())
         } else {
             writeExecutable(macos.resolve("XiaoMiToolV2"), """
                 |#!/bin/sh
                 |APP="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources/app" && pwd)"
+                |ICON="${'$'}(cd "${'$'}(dirname "${'$'}0")/../Resources" && pwd)/AppIcon.icns"
+                |JAVA_OPTS="${'$'}JAVA_OPTS -Dapple.awt.application.name=\"XiaoMiTool V2\" -Xdock:name=\"XiaoMiTool V2\" -Xdock:icon=\"${'$'}ICON\""
+                |export JAVA_OPTS
                 |exec "${'$'}APP/bin/XiaoMiToolV2" "${'$'}@"
                 |""".trimMargin())
         }
@@ -225,12 +272,16 @@ val macAppDist by tasks.registering {
             |</dict>
             |</plist>
             |""".trimMargin())
+        // Note: the launcher passes -Xdock:icon (and the app also sets the
+        // Dock icon through java.awt.Taskbar at runtime), otherwise macOS
+        // shows a generic blue folder for the Java process instead of
+        // AppIcon.icns in the Dock, Cmd+Tab and the Dock menu.
         // Optional: ad-hoc code signature so Gatekeeper allows the bundle to
         // be opened locally after downloading (no Developer ID needed).
         // The bundle is sealed after res/tmp is removed: that folder is
         // created at runtime, and a seal that covered it would be broken on
         // the first launch ("a sealed resource is missing or invalid").
-        app.resolve("res/tmp").deleteRecursively()
+        deleteDirSafely(app.resolve("res/tmp"), layout.buildDirectory.get().asFile)
         // The bundled runtime ships its licences read-only; make them
         // writable so the archive tools and "xattr -dr" can replace them
         // without permission errors after the app has been unzipped.
@@ -260,6 +311,124 @@ val macAppDist by tasks.registering {
     }
 }
 
+val macAppDmg by tasks.registering {
+    dependsOn(macAppDist)
+    val arch = System.getProperty("os.arch").toLowerCase().let { if (it == "aarch64" || it == "arm64") "arm64" else "x64" }
+    val macAppDir = layout.buildDirectory.dir("macApp")
+    val distDir = layout.buildDirectory.dir("distributions")
+    val dmgName = "XiaoMiToolV2-${project.version}-macOS-$arch.dmg"
+    inputs.dir(macAppDir)
+    inputs.file("tools/mac/dmg-background.png")
+    inputs.file("tools/mac/dmg-background@2x.png")
+    inputs.file("tools/mac/Instruction.txt")
+    outputs.file(distDir.map { it.file(dmgName) })
+    doLast {
+        val appDir = macAppDir.get().asFile
+        val dmg = distDir.get().asFile.resolve(dmgName)
+        dmg.parentFile.mkdirs()
+        dmg.delete()
+        val staging = File(dmg.parentFile, "dmg-staging")
+        val rwDmg = File(dmg.parentFile, "dmg-rw.dmg")
+        deleteDirSafely(staging, layout.buildDirectory.get().asFile)
+        rwDmg.delete()
+        staging.mkdirs()
+        fun run(vararg cmd: String): String {
+            val proc = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            val code = proc.waitFor()
+            if (code != 0) throw GradleException("Command failed (" + code + "): " + cmd.joinToString(" ") + "\n" + out)
+            return out
+        }
+        fun copyApp(src: File, name: String) {
+            run("/usr/bin/ditto", src.absolutePath, File(staging, name).absolutePath)
+        }
+        copyApp(File(appDir, macAppName), macAppName)
+        // Drag-to-install target.
+        run("/bin/ln", "-s", "/Applications", File(staging, "Applications").absolutePath)
+        // Instructions with the copy-paste Terminal commands.
+        project.file("tools/mac/Instruction.txt").copyTo(File(staging, "Инструкция.txt"), overwrite = true)
+        val bgDir = File(staging, ".background")
+        bgDir.mkdirs()
+        // A HiDPI TIFF keeps text crisp on Retina displays; Finder renders
+        // the 2x representation on scaled screens and the 1x otherwise.
+        run("/usr/bin/tiffutil", "-cathidpicheck",
+            project.file("tools/mac/dmg-background.png").absolutePath,
+            project.file("tools/mac/dmg-background@2x.png").absolutePath,
+            "-out", File(bgDir, "background.tif").absolutePath)
+        val appIcon = project.file("src/main/java/com/xiaomitool/v2/gui/drawable/AppIcon.icns")
+        if (appIcon.exists()) appIcon.copyTo(File(staging, ".VolumeIcon.icns"), overwrite = true)
+
+        // Detach a stale copy of this volume from an interrupted build.
+        try {
+            run("/usr/bin/hdiutil", "detach", "/Volumes/XiaoMiTool V2", "-force")
+        } catch (ignored: Exception) {
+        }
+        run("/usr/bin/hdiutil", "create", "-fs", "HFS+", "-srcfolder", staging.absolutePath,
+            "-volname", "XiaoMiTool V2", "-format", "UDRW", "-ov", rwDmg.absolutePath)
+        var mountPoint: File? = null
+        try {
+            val attachOut = run("/usr/bin/hdiutil", "attach", "-readwrite", "-noverify", "-noautoopen", rwDmg.absolutePath)
+            val mountPath = attachOut.lines()
+                .map { it.trim().split("\t").last().trim() }
+                .firstOrNull { it.startsWith("/Volumes/") }
+                ?: throw GradleException("Cannot find DMG mount point in hdiutil output:\n" + attachOut)
+            mountPoint = File(mountPath)
+            val volumeName = mountPoint.name
+            // Custom volume icon in the Finder sidebar / mounted volume.
+            if (File("/usr/bin/SetFile").exists() && File(mountPoint, ".VolumeIcon.icns").exists()) {
+                run("/usr/bin/SetFile", "-a", "C", mountPoint.absolutePath)
+            }
+            // Ask Finder to lay out the window: app -> Applications on top,
+            // the Terminal instructions are part of the background image.
+            val layoutScript = File(dmg.parentFile, "dmg-layout.applescript")
+            layoutScript.writeText("""
+                |on run argv
+                |    set volName to item 1 of argv
+                |    tell application "Finder"
+                |        tell disk volName
+                |            open
+                |            set current view of container window to icon view
+                |            set toolbar visible of container window to false
+                |            set statusbar visible of container window to false
+                |            -- 760x446: the background has 26px of spare bottom panel so
+                |            -- it fits both with Finder's 26px path bar (420px visible
+                |            -- content) and without it; 478 = 446 + 32px title bar.
+                |            set the bounds of container window to {200, 200, 960, 678}
+                |            set viewOptions to the icon view options of container window
+                |            set arrangement of viewOptions to not arranged
+                |            set icon size of viewOptions to 96
+                |            set background picture of viewOptions to file ".background:background.tif"
+                |            set position of item "XiaoMiToolV2.app" of container window to {200, 190}
+                |            set position of item "Applications" of container window to {560, 190}
+                |            set position of item "Инструкция.txt" of container window to {612, 331}
+                |            update without registering applications
+                |            delay 2
+                |            close
+                |        end tell
+                |    end tell
+                |end run
+                |""".trimMargin())
+            val layoutOut = run("/usr/bin/osascript", layoutScript.absolutePath, volumeName)
+            if (layoutOut.isNotBlank()) logger.lifecycle(layoutOut.trim())
+            // Make sure Finder flushed the .DS_Store with the icon positions.
+            run("/bin/sync")
+        } finally {
+            mountPoint?.let {
+                try {
+                    run("/usr/bin/hdiutil", "detach", it.absolutePath, "-force")
+                } catch (e: Exception) {
+                    logger.warn("Cannot detach DMG mount point: " + e.message)
+                }
+            }
+        }
+        run("/usr/bin/hdiutil", "convert", rwDmg.absolutePath, "-format", "UDZO",
+            "-imagekey", "zlib-level=9", "-o", dmg.absolutePath)
+        rwDmg.delete()
+        deleteDirSafely(staging, layout.buildDirectory.get().asFile)
+        logger.lifecycle("macOS disk image: " + dmg)
+    }
+}
+
 val macAppZip by tasks.registering {
     dependsOn(macAppDist)
     val arch = System.getProperty("os.arch").toLowerCase().let { if (it == "aarch64" || it == "arm64") "arm64" else "x64" }
@@ -273,13 +442,24 @@ val macAppZip by tasks.registering {
         val zip = distDir.get().asFile.resolve(zipName)
         zip.parentFile.mkdirs()
         zip.delete()
-        // Pack the bundle with ditto: unlike the Gradle Zip task it keeps the
-        // executable bits, symlinks and BSD xattrs of the embedded runtime,
-        // so the ad-hoc signature still verifies after the user unzips it.
-        val proc = ProcessBuilder("/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent", appDir.absolutePath, zip.absolutePath)
+        // Pack with ditto: unlike the Gradle Zip task it keeps the executable
+        // bits, symlinks and BSD xattrs of the embedded runtime, so the ad-hoc
+        // signature still verifies after the user unzips it.  No
+        // --sequesterRsrc: its __MACOSX/._* entries confuse unzip and break the
+        // seal again; a plain Finder zip does not need them.
+        val staging = File(zip.parentFile, "macApp-zip-staging")
+        deleteDirSafely(staging, layout.buildDirectory.get().asFile)
+        staging.mkdirs()
+        val copyProc = ProcessBuilder("/usr/bin/ditto", appDir.absolutePath, File(staging, macAppName).absolutePath)
+            .redirectErrorStream(true).start()
+        copyProc.inputStream.bufferedReader().readText()
+        if (copyProc.waitFor() != 0) throw GradleException("ditto failed to stage $macAppName")
+        val proc = ProcessBuilder("/usr/bin/ditto", "-c", "-k", "--norsrc", staging.absolutePath, zip.absolutePath)
             .redirectErrorStream(true).start()
         val out = proc.inputStream.bufferedReader().readText()
-        if (proc.waitFor() != 0) throw GradleException("ditto failed to create $zipName: $out")
+        val ok = proc.waitFor() == 0
+        deleteDirSafely(staging, layout.buildDirectory.get().asFile)
+        if (!ok) throw GradleException("ditto failed to create $zipName: $out")
         logger.lifecycle("macOS app archive: " + zip)
     }
 }

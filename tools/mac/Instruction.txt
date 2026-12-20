@@ -1,0 +1,17 @@
+XiaoMiTool V2 — запуск на macOS
+
+1. Перетащите XiaoMiToolV2.app из окна DMG в папку «Программы».
+
+2. Откройте Терминал (Программы → Утилиты → Терминал),
+   вставьте команды ниже и нажмите Enter:
+
+xattr -dr com.apple.quarantine /Applications/XiaoMiToolV2.app
+codesign --force --deep --sign - /Applications/XiaoMiToolV2.app
+open /Applications/XiaoMiToolV2.app
+
+Если macOS запросит пароль администратора,
+выполните переподпись через sudo:
+
+sudo codesign --force --deep --sign - /Applications/XiaoMiToolV2.app
+
+Готово: приложение запустится, а это окно можно закрыть.
