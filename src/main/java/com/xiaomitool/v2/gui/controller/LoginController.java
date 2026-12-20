@@ -10,7 +10,6 @@ import com.xiaomitool.v2.gui.visual.TextScrollPane;
 import com.xiaomitool.v2.gui.visual.VisiblePane;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.logging.Log;
-import com.xiaomitool.v2.utility.Pointer;
 import com.xiaomitool.v2.utility.WaitSemaphore;
 import com.xiaomitool.v2.utility.utils.CookieUtils;
 import com.xiaomitool.v2.xiaomi.XiaomiKeystore;
@@ -73,7 +72,7 @@ public class LoginController extends DefaultController {
 
     private static final int MAX_LOAD_ATTEMPTS = 4;
     private static final long RETRY_DELAY_MILLIS = 1200;
-    private static boolean loggedIn = false;
+    private static volatile boolean loggedIn = false;
     private static Thread loginThread = null;
     @FXML
     private HBox HEADER;
@@ -92,8 +91,9 @@ public class LoginController extends DefaultController {
     private boolean isWhyLogin = false;
     private TextScrollPane WHY_LOGIN_TEXT = null;
     private boolean loadingLocalContent = false;
-    private boolean loginDone = false;
+    private volatile boolean loginDone = false;
     private Thread cookieWatcher = null;
+    private CookieUtils.EventCookieAdd cookieListener = null;
     private int loadAttempts = 0;
 
     public static boolean isLogged() {
@@ -208,9 +208,26 @@ public class LoginController extends DefaultController {
     protected void initialize() {
         setCloseImage(IMG_CLOSE);
         initHeaderDrag(HEADER);
+        // Release the cookie listener and the polling thread as soon as the
+        // window is closed, even when the user cancelled the login.
+        primaryStage.addEventHandler(WindowEvent.WINDOW_HIDDEN, event -> stopLoginResources());
         initBrowser();
         initOnClick();
         initText();
+    }
+
+    private void stopLoginResources() {
+        loginDone = true;
+        Thread watcher = cookieWatcher;
+        cookieWatcher = null;
+        if (watcher != null) {
+            watcher.interrupt();
+        }
+        CookieUtils.EventCookieAdd listener = cookieListener;
+        cookieListener = null;
+        if (listener != null) {
+            CookieUtils.removeCookieListener(listener);
+        }
     }
 
     private void initText() {
@@ -260,8 +277,7 @@ public class LoginController extends DefaultController {
             });
             return;
         }
-        Pointer pointer = new Pointer();
-        pointer.pointed = new CookieUtils.EventCookieAdd() {
+        cookieListener = new CookieUtils.EventCookieAdd() {
             @Override
             public boolean run(URI url, HttpCookie cookie) {
                 String name = cookie.getName();
@@ -279,7 +295,7 @@ public class LoginController extends DefaultController {
                 return true;
             }
         };
-        CookieUtils.addCookieListener((CookieUtils.EventCookieAdd) pointer.pointed);
+        CookieUtils.addCookieListener(cookieListener);
         ENGINE.getLoadWorker().stateProperty().addListener((observable, oldValue, newValue) -> {
             if (loadingLocalContent) {
                 return;
@@ -371,6 +387,9 @@ public class LoginController extends DefaultController {
     }
 
     private void loadLoginPage() {
+        if (loginDone) {
+            return;
+        }
         loadAttempts++;
         Log.info("Loading login page, attempt " + loadAttempts + " of " + MAX_LOAD_ATTEMPTS);
         ENGINE.load(loginUrl());
@@ -383,6 +402,9 @@ public class LoginController extends DefaultController {
      * connection error, and offer a manual retry as well.
      */
     private void onLoadFailed() {
+        if (loginDone) {
+            return;
+        }
         Throwable error = ENGINE.getLoadWorker().getException();
         Log.warn("Login page load failed (attempt " + loadAttempts + " of " + MAX_LOAD_ATTEMPTS + "): " + error);
         if (loadAttempts < MAX_LOAD_ATTEMPTS) {
@@ -394,7 +416,11 @@ public class LoginController extends DefaultController {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                Platform.runLater(this::loadLoginPage);
+                Platform.runLater(() -> {
+                    if (!loginDone) {
+                        loadLoginPage();
+                    }
+                });
             }, "LoginRetry");
             retryThread.setDaemon(true);
             retryThread.start();
@@ -422,6 +448,17 @@ public class LoginController extends DefaultController {
         passToken = token;
         deviceId = did;
         Log.info("Logged in successfully: " + uid);
+        // Registration is done: stop polling and drop the cookie listener.
+        Thread watcher = cookieWatcher;
+        cookieWatcher = null;
+        if (watcher != null) {
+            watcher.interrupt();
+        }
+        CookieUtils.EventCookieAdd listener = cookieListener;
+        cookieListener = null;
+        if (listener != null) {
+            CookieUtils.removeCookieListener(listener);
+        }
         // setCredentials() persists the session (when enabled in settings),
         // so the login survives an application restart.
         XiaomiKeystore.getInstance().setCredentials(uid, token, did);

@@ -30,6 +30,8 @@ import javafx.scene.text.Text;
 import javafx.util.Callback;
 
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Dark theme that follows the macOS 26 "Liquid Glass" look: a dimmed
@@ -74,7 +76,7 @@ public final class Theme {
      * the system default so that every language, including Devanagari
      * (Hindi), renders correctly with the same look on any OS.
      */
-    public static String baseFontFamily = null;
+    public static volatile String baseFontFamily = null;
 
     /**
      * Loads bundled fonts (res/fonts/*.ttf) from the classpath. Called once
@@ -275,14 +277,16 @@ public final class Theme {
             // withBaseFamily() loads the bundled fonts on demand and leaves
             // non-system (custom) fonts untouched.
             Labeled labeled = (Labeled) node;
-            javafx.scene.text.Font adapted = withBaseFamily(labeled.getFont());
-            if (adapted != labeled.getFont()) {
+            javafx.scene.text.Font current = labeled.getFont();
+            javafx.scene.text.Font adapted = withBaseFamily(current);
+            if (adapted != current) {
                 labeled.setFont(adapted);
             }
         } else if (node instanceof TextInputControl) {
             TextInputControl input = (TextInputControl) node;
-            javafx.scene.text.Font adapted = withBaseFamily(input.getFont());
-            if (adapted != input.getFont()) {
+            javafx.scene.text.Font current = input.getFont();
+            javafx.scene.text.Font adapted = withBaseFamily(current);
+            if (adapted != current) {
                 input.setFont(adapted);
             }
         }
@@ -488,8 +492,13 @@ public final class Theme {
         tableView.setBackground(fill(SURFACE, 12));
     }
 
+    private static final Map<Color, String> HEX_CACHE = new ConcurrentHashMap<>();
+
     public static String toHex(Color color) {
-        return String.format("#%02X%02X%02X", Math.round(color.getRed() * 255), Math.round(color.getGreen() * 255), Math.round(color.getBlue() * 255));
+        // The theme has a small fixed palette but toHex() is called for every
+        // styled button/label and on every theme pass; cache the formatting.
+        return HEX_CACHE.computeIfAbsent(color, c -> String.format("#%02X%02X%02X",
+                Math.round(c.getRed() * 255), Math.round(c.getGreen() * 255), Math.round(c.getBlue() * 255)));
     }
 
 }

@@ -13,9 +13,9 @@ public class Device {
     private final DeviceProperties deviceProperties;
     private final WaitSemaphore deviceActiveSem = new WaitSemaphore(), canBeAccessed = new WaitSemaphore(1, "can_be_accessed");
     private final DeviceAnswers deviceAnswers;
-    private String serial;
-    private Status status;
-    private boolean isConnected = true, firstOffline = true;
+    private volatile String serial;
+    private volatile Status status;
+    private volatile boolean isConnected = true, firstOffline = true;
 
     public Device(String serial) {
         this(serial, Status.UNKNOWN);
@@ -43,8 +43,6 @@ public class Device {
             throw new RuntimeException(e);
         }
         try {
-            if (!status.equals(this.status)) {
-            }
             this.status = status;
             Runnable doParse = () -> setStatusParse(status);
             if (blocking) {

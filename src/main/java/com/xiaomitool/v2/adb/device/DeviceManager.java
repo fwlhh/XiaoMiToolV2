@@ -12,15 +12,16 @@ import com.xiaomitool.v2.utility.utils.ArrayUtils;
 import javafx.application.Platform;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class DeviceManager {
     private static final HashMap<String, Device.Status> updatingDevices = new HashMap<>();
     private static final ArrayList<WaitSemaphore> refreshWaitSems = new ArrayList<>();
-    private static final Integer BLOCKING_OBJ = 0;
-    private static Device selectedDevice = null;
-    private static HashMap<String, Device> deviceMap = new HashMap<>();
-    private static HashSet<MessageReceiver> messageReceivers = new HashSet<>();
-    private static Thread refreshingThread = null;
+    private static volatile Device selectedDevice = null;
+    /** Accessed from the scan/refresh threads, the flow threads and the FX thread. */
+    private static final Map<String, Device> deviceMap = new ConcurrentHashMap<>();
+    private static final Set<MessageReceiver> messageReceivers = ConcurrentHashMap.newKeySet();
+    private static volatile Thread refreshingThread = null;
 
     public static void initScanThreads() {
         AdbCommunication.registerAutoScanDevices();
@@ -78,35 +79,40 @@ public class DeviceManager {
         refreshInternal(true);
     }
 
-    private static void refreshInternal(boolean blocking) {
+    private static synchronized void refreshInternal(boolean blocking) {
         List<Pair<String, Device.Status>> toUpdate;
-        synchronized (updatingDevices) {
-            refreshingThread = Thread.currentThread();
-            updatingDevices.clear();
-            AdbCommunication.refreshDevices(updatingDevices);
-            for (Map.Entry<String, Device.Status> entry : updatingDevices.entrySet()) {
-                Log.info("Connected device: " + entry.getKey() + " -> " + entry.getValue());
-            }
-            for (Device d : deviceMap.values()) {
-                if (!Device.Status.EDL.equals(d.getStatus()) && updatingDevices.get(d.getSerial()) == null) {
-                    d.setConnected(false);
+        try {
+            synchronized (updatingDevices) {
+                refreshingThread = Thread.currentThread();
+                updatingDevices.clear();
+                AdbCommunication.refreshDevices(updatingDevices);
+                for (Map.Entry<String, Device.Status> entry : updatingDevices.entrySet()) {
+                    Log.info("Connected device: " + entry.getKey() + " -> " + entry.getValue());
+                }
+                for (Device d : deviceMap.values()) {
+                    if (!Device.Status.EDL.equals(d.getStatus()) && updatingDevices.get(d.getSerial()) == null) {
+                        d.setConnected(false);
+                    }
+                }
+                toUpdate = new ArrayList<>(updatingDevices.size());
+                for (Map.Entry<String, Device.Status> entry : updatingDevices.entrySet()) {
+                    toUpdate.add(new Pair<>(entry.getKey(), entry.getValue()));
                 }
             }
-            toUpdate = new ArrayList<>(updatingDevices.size());
-            for (Map.Entry<String, Device.Status> entry : updatingDevices.entrySet()) {
-                toUpdate.add(new Pair<>(entry.getKey(), entry.getValue()));
+            for (Pair<String, Device.Status> entry : toUpdate) {
+                setDeviceStatus(entry.getFirst(), entry.getSecond(), blocking);
             }
-        }
-        for (Pair<String, Device.Status> entry : toUpdate) {
-            setDeviceStatus(entry.getFirst(), entry.getSecond(), blocking);
-        }
-        synchronized (refreshWaitSems) {
-            for (WaitSemaphore s : refreshWaitSems) {
-                s.increase();
+        } finally {
+            // Always wake waitRefresh() callers and clear the refresh owner,
+            // even if the adb/fastboot process failed unexpectedly.
+            synchronized (refreshWaitSems) {
+                for (WaitSemaphore s : refreshWaitSems) {
+                    s.increase();
+                }
+                refreshWaitSems.clear();
             }
-            refreshWaitSems.clear();
+            refreshingThread = null;
         }
-        refreshingThread = null;
     }
 
     public static int count() {
@@ -149,10 +155,8 @@ public class DeviceManager {
     }
 
     public static Device getFirstDevice() {
-        if (deviceMap.size() == 0) {
-            return null;
-        }
-        return deviceMap.entrySet().iterator().next().getValue();
+        Iterator<Device> iterator = deviceMap.values().iterator();
+        return iterator.hasNext() ? iterator.next() : null;
     }
 
     private static void message(int message) {

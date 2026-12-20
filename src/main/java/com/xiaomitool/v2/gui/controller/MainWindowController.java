@@ -22,12 +22,9 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
 
 public class MainWindowController extends DefaultController {
     private static MainWindowController instance = null;
-    private Stage primaryStage;
-    private double stageX, stageY;
     @FXML
     private HBox HEADER;
     @FXML
@@ -43,11 +40,6 @@ public class MainWindowController extends DefaultController {
     private String translateUrl = null;
 
     public MainWindowController() {
-    }
-
-    public MainWindowController(Stage primaryStage) {
-        super(primaryStage);
-        this.primaryStage = primaryStage;
     }
 
     public static MainWindowController getInstance() {
@@ -127,6 +119,7 @@ public class MainWindowController extends DefaultController {
             BACK_LINK.setVisible(visible);
             BACK_LINK.setManaged(visible);
             BACK_HOLDER.setVisible(visible);
+            BACK_HOLDER.setManaged(visible);
         };
         if (Platform.isFxApplicationThread()) {
             action.run();

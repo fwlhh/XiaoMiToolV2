@@ -3,17 +3,18 @@ package com.xiaomitool.v2.utility.utils;
 import java.net.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CookieUtils {
     private static CookieStoreModded cookieStoreModded;
 
-    public static void clear() {
+    public static synchronized void clear() {
         if (cookieStoreModded != null) {
             cookieStoreModded.clear();
         }
     }
 
-    public static void addCookieListener(EventCookieAdd event) {
+    public static synchronized void addCookieListener(EventCookieAdd event) {
         if (cookieStoreModded == null) {
             cookieStoreModded = new CookieStoreModded();
             CookieManager cookieManager = new CookieManager(cookieStoreModded, null);
@@ -22,7 +23,7 @@ public class CookieUtils {
         cookieStoreModded.addListener(event);
     }
 
-    public static void removeCookieListener(EventCookieAdd event) {
+    public static synchronized void removeCookieListener(EventCookieAdd event) {
         if (cookieStoreModded == null) {
             return;
         }
@@ -34,8 +35,8 @@ public class CookieUtils {
     }
 
     private static class CookieStoreModded implements CookieStore {
-        private List<EventCookieAdd> eventCookieAdds = new ArrayList<>();
-        private CookieStore cookieStore = (new CookieManager()).getCookieStore();
+        private final List<EventCookieAdd> eventCookieAdds = new CopyOnWriteArrayList<>();
+        private volatile CookieStore cookieStore = (new CookieManager()).getCookieStore();
 
         public void clear() {
             cookieStore = (new CookieManager()).getCookieStore();

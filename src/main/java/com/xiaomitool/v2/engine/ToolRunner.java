@@ -90,6 +90,7 @@ public class ToolRunner {
             @Override
             public void run() {
                 if (gen != flowGeneration.get()) {
+                    activeFlowThreads.remove(Thread.currentThread());
                     return;
                 }
                 activeFlowThreads.put(Thread.currentThread(), gen);

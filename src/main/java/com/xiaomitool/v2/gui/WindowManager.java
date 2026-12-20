@@ -72,12 +72,17 @@ public class WindowManager {
         if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
             return;
         }
-        if (Platform.isFxApplicationThread()) {
+        final int flowGen = ToolRunner.flowGeneration();
+        Runnable action = () -> {
+            if (ToolRunner.flowGeneration() != flowGen || mainVisiblePane == null) {
+                return;
+            }
             mainVisiblePane.removeTop(instant);
+        };
+        if (Platform.isFxApplicationThread()) {
+            action.run();
         } else {
-            Platform.runLater(() -> {
-                mainVisiblePane.removeTop(instant);
-            });
+            Platform.runLater(action);
         }
     }
 
@@ -85,7 +90,17 @@ public class WindowManager {
         if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
             return;
         }
-        mainVisiblePane.onEmpty(pane);
+        final int flowGen = ToolRunner.flowGeneration();
+        Runnable action = () -> {
+            if (ToolRunner.flowGeneration() == flowGen && mainVisiblePane != null) {
+                mainVisiblePane.onEmpty(pane);
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
     }
 
     /**
@@ -139,19 +154,22 @@ public class WindowManager {
         if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
             return;
         }
-        if (Platform.isFxApplicationThread()) {
+        final int flowGen = ToolRunner.flowGeneration();
+        Runnable action = () -> {
+            // The flow may have been cancelled by "back to start" while this
+            // update was waiting for the FX thread; never draw a stale screen
+            // on top of the fresh root choice.
+            if (ToolRunner.flowGeneration() != flowGen || mainVisiblePane == null) {
+                return;
+            }
             mainVisiblePane.saveStack(!deleteUnder);
             mainVisiblePane.add(node);
             applyThemeToNode(node);
+        };
+        if (Platform.isFxApplicationThread()) {
+            action.run();
         } else {
-            Platform.runLater(new Runnable() {
-                @Override
-                public void run() {
-                    mainVisiblePane.saveStack(!deleteUnder);
-                    mainVisiblePane.add(node);
-                    applyThemeToNode(node);
-                }
-            });
+            Platform.runLater(action);
         }
     }
 
@@ -161,9 +179,9 @@ public class WindowManager {
      * of the application gets the dark palette.
      */
     private static void applyThemeToNode(Node node) {
-        if (node instanceof Parent) {
-            Theme.applyToNode(node);
-        }
+        // Also style leaf controls (Label/Button/Text) if they are inserted
+        // as the main content directly, not only parent panes.
+        Theme.applyToNode(node);
     }
 
     public static void hotKey() {
@@ -337,12 +355,8 @@ public class WindowManager {
             primaryStage.initModality(Modality.APPLICATION_MODAL);
             primaryStage.initOwner(mainStage);
         }
-        primaryStage.initStyle(StageStyle.UNDECORATED);
         primaryStage.initStyle(StageStyle.TRANSPARENT);
         primaryStage.setScene(scene);
-        if (isMain) {
-
-        }
         ToolManager.showStage(primaryStage);
         primaryStage.getScene().getRoot().applyCss();
         Theme.apply(scene);
