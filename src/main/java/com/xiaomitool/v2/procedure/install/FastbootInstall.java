@@ -266,12 +266,15 @@ public class FastbootInstall {
                 }
                 ButtonPane buttonPane = new ButtonPane(LRes.CONTINUE, LRes.CANCEL);
                 buttonPane.setContentText(LRes.UNLOCK_BOOTLOADER_WARN);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 WindowManager.removeTopContent();
                 if (click != 0) {
                     throw InstallException.ABORT_EXCEPTION;
                 }
+                // Actual unlock requests start now.
+                WindowManager.setBackVisible(false);
                 Log.info("Unlock request confirmation success");
                 while (true) {
                     token = FastbootCommons.getvar("token", device.getSerial());
@@ -295,6 +298,7 @@ public class FastbootInstall {
                             ButtonPane unlockButtonPane = new ButtonPane(LRes.TRY_AGAIN, LRes.ABORT);
                             String text = LRes.UNLOCK_ERROR_TEXT.toString(code, UnlockCommonRequests.getUnlockCodeMeaning(code, json), description);
                             unlockButtonPane.setContentText(text);
+                            WindowManager.setBackVisible(true);
                             WindowManager.setMainContent(unlockButtonPane, false);
                             int choice = unlockButtonPane.waitClick();
                             WindowManager.removeTopContent();

@@ -79,6 +79,7 @@ public class ChooseProcedure {
                 vBox.setAlignment(Pos.TOP_CENTER);
                 StackPane stackPane = new StackPane(vBox);
                 stackPane.setAlignment(Pos.TOP_CENTER);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(stackPane, false);
                 int i = chooserPane.getIdClickReceiver().waitClick(), installableLimit = optionsInstallable.size();
                 WindowManager.removeTopContent();
@@ -119,6 +120,7 @@ public class ChooseProcedure {
                 vBox.setAlignment(Pos.TOP_CENTER);
                 StackPane stackPane = new StackPane(vBox);
                 stackPane.setAlignment(Pos.TOP_CENTER);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(stackPane, false);
                 int i = chooserPane.getIdClickReceiver().waitClick();
                 WindowManager.removeTopContent();
@@ -159,6 +161,7 @@ public class ChooseProcedure {
                 } catch (InstallException exception) {
                     ButtonPane buttonPane = new ButtonPane(LRes.DETAILS, LRes.ALTERNATIVE);
                     buttonPane.setContentText(text + "\n\n" + LRes.PROCEDURE_EXC_DETAILS.toString(exception.getCode().toString(), exception.getMessage()) + "\n\n" + LRes.ALTERNATIVE_PROCEDURE_EXP.toString(LRes.DETAILS, LRes.ALTERNATIVE));
+                    WindowManager.setBackVisible(true);
                     WindowManager.setMainContent(buttonPane, false);
                     int click = buttonPane.waitClick();
                     WindowManager.removeTopContent();

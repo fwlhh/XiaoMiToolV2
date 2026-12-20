@@ -41,6 +41,7 @@ public class ConfirmationProcedure {
                 }
                 ButtonPane buttonPane = new ButtonPane(LRes.CONTINUE, LRes.CANCEL);
                 buttonPane.setContentText(text.toString());
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 WindowManager.removeTopContent();
@@ -64,6 +65,7 @@ public class ConfirmationProcedure {
                 Log.warn("Internet connection is not available, suggest to enable that");
                 ButtonPane buttonPane = new ButtonPane(LRes.SKIP, LRes.TRY_AGAIN);
                 buttonPane.setContentText(message);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 WindowManager.removeTopContent();
@@ -84,6 +86,7 @@ public class ConfirmationProcedure {
                 runner.setContext(KEY_BOOL_CONFIRM_INSTALL, Boolean.TRUE);
                 ButtonPane buttonPane = new ButtonPane(LRes.CONTINUE, LRes.CANCEL);
                 buttonPane.setContentText(LRes.CONFIRM_INSTALLATION_START.toString(LRes.CONTINUE));
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 WindowManager.removeTopContent();
@@ -102,6 +105,7 @@ public class ConfirmationProcedure {
             public void run(ProcedureRunner runner) throws InstallException, RMessage, InterruptedException {
                 ButtonPane buttonPane = new ButtonPane(LRes.OK_UNDERSTAND);
                 buttonPane.setContentText(LRes.RECOVER_PHONE_CHARGED);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, deleteUnder);
                 buttonPane.waitClick();
                 WindowManager.removeTopContent();
@@ -122,6 +126,7 @@ public class ConfirmationProcedure {
                 runner.setContext(IS_DEVICE_UNLOCKED, false);
                 ButtonPane buttonPane = new ButtonPane(LRes.REQ_BOOTLOADER_UNLOCKED, LRes.CONTINUE);
                 buttonPane.setContentText(message);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 runner.setContext(WANT_TO_UNLOCK, click == 0);
@@ -136,6 +141,7 @@ public class ConfirmationProcedure {
             public void run(ProcedureRunner runner) throws InstallException, RMessage, InterruptedException {
                 ButtonPane buttonPane = new ButtonPane(LRes.YES, LRes.NO);
                 buttonPane.setContentText(LRes.IS_THIS_MIUI_VERSION);
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int click = buttonPane.waitClick();
                 WindowManager.removeTopContent();

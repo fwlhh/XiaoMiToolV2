@@ -129,6 +129,7 @@ public class RebootDevice {
                         ButtonPane buttonPane = new ButtonPane(LRes.TRY_AGAIN, LRes.ABORT);
                         buttonPane.setContentText(LRes.REBOOT_STATUS_FAILED.toString(Device.Status.RECOVERY.toString(), "+", Device.Status.RECOVERY.toString(), e.getMessage()));
                         DeviceManager.addMessageReceiver(buttonPane.getIdClickReceiver());
+                        WindowManager.setBackVisible(true);
                         WindowManager.setMainContent(buttonPane, false);
                         int click = buttonPane.waitClick();
                         shouldRebootAgain = false;
@@ -205,6 +206,7 @@ public class RebootDevice {
                         ButtonPane buttonPane = new ButtonPane(LRes.TRY_AGAIN, LRes.ABORT);
                         buttonPane.setContentText(LRes.REBOOT_STATUS_FAILED.toString(Device.Status.FASTBOOT.toString(), "-", Device.Status.FASTBOOT.toString(), e.getMessage()));
                         DeviceManager.addMessageReceiver(buttonPane.getIdClickReceiver());
+                        WindowManager.setBackVisible(true);
                         WindowManager.setMainContent(buttonPane, false);
                         int click = buttonPane.waitClick();
                         shouldRebootAgain = false;
@@ -283,6 +285,7 @@ public class RebootDevice {
                         ButtonPane buttonPane = new ButtonPane(LRes.TRY_AGAIN, LRes.ABORT);
                         buttonPane.setContentText(LRes.REBOOT_STATUS_FAILED.toString(Device.Status.RECOVERY.toString(), "+", Device.Status.RECOVERY.toString(), e.getMessage()));
                         DeviceManager.addMessageReceiver(buttonPane.getIdClickReceiver());
+                        WindowManager.setBackVisible(true);
                         WindowManager.setMainContent(buttonPane, false);
                         int click = buttonPane.waitClick();
                         shouldRebootAgain = false;

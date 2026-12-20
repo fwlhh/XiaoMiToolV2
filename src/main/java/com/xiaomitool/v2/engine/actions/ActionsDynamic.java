@@ -81,6 +81,9 @@ public class ActionsDynamic {
     public static RunnableMessage SEARCH_SELECT_DEVICES(@Nullable Device.Status... wantedStatus) {
         return () -> {
             Log.info("Searching at least one device");
+            // Also reached from the recovery procedure right after the
+            // confirmation screens: keep the back link available there.
+            WindowManager.setBackVisible(true);
             ActionsDynamic.MAIN_SCREEN_LOADING(LRes.SEARCHING_CONNECTED_DEVICES).run();
             DeviceManager.refresh(true);
             Thread.sleep(1000);
@@ -615,6 +618,11 @@ public class ActionsDynamic {
                         }
                         startFromHere.run(thisRunner);
                     } catch (Exception e) {
+                        // Going back to the start cancels the running flow on
+                        // purpose; do not report the interrupt as an error.
+                        if (ToolRunner.isStaleFlowThread()) {
+                            return 0;
+                        }
                         e.printStackTrace();
                         try {
                             if (e instanceof InstallException) {
@@ -830,6 +838,7 @@ public class ActionsDynamic {
                 text.setTextAlignment(TextAlignment.CENTER);
                 VBox vBox = new VBox(20, GuiUtils.center(text), tableView);
                 buttonPane.setContent(GuiUtils.center(vBox));
+                WindowManager.setBackVisible(true);
                 WindowManager.setMainContent(buttonPane, false);
                 int message = CommonsMessages.NOOP;
                 while (message == CommonsMessages.NOOP) {

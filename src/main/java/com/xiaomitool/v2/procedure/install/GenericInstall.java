@@ -61,6 +61,7 @@ public class GenericInstall {
                     throw new InstallException("Download failed: empty or null download url", InstallException.Code.DOWNLOAD_FAILED, "Installable " + installable + " has no download url but it is market as it should have");
                 }
                 Log.info("Starting download from: " + installable.getDownloadUrl());
+                WindowManager.setBackVisible(false);
                 ProgressPane.DefProgressPane defProgressPane = new ProgressPane.DefProgressPane();
                 defProgressPane.setContentText(LRes.DOWNLOADING_ROM_FILE.toString() + "\n" + FilenameUtils.getName(installable.getDownloadUrl()));
                 UpdateListener listener = defProgressPane.getUpdateListener(1000);
@@ -91,6 +92,7 @@ public class GenericInstall {
                     throw new InstallException("Extract failed: null downloaded file", InstallException.Code.EXTRACTION_FAILED, "Installable " + installable + " has no extract file but it is market as it should have");
                 }
                 Log.info("Extracting file: " + installable.getDownloadedFile());
+                WindowManager.setBackVisible(false);
                 ProgressPane.DefProgressPane defProgressPane = new ProgressPane.DefProgressPane();
                 defProgressPane.setContentText(LRes.EXTRACTING_ROM_FILE + "\n" + installable.getDownloadedFile().toString());
                 UpdateListener listener = defProgressPane.getUpdateListener(333);
@@ -115,6 +117,7 @@ public class GenericInstall {
         return RNode.sequence(new RInstall() {
             @Override
             public void run(ProcedureRunner runner) throws InstallException, RMessage, InterruptedException {
+                WindowManager.setBackVisible(false);
                 Installable installable = (Installable) runner.getContext(Procedures.INSTALLABLE);
                 Boolean isProcedure = (Boolean) runner.getContext(ChooseProcedure.IS_CHOOSEN_PROCEDURE);
                 if (installable == null && isProcedure != null && isProcedure == true) {
@@ -134,6 +137,7 @@ public class GenericInstall {
             public void run(ProcedureRunner runner) throws InstallException, InterruptedException {
                 ToolManager.setOnExitAskForFeedback(false);
                 Log.info("Installation succesful, showing donation message");
+                WindowManager.setBackVisible(false);
                 DeviceManager.stopScanThreads();
                 DonationPane donationPane = new DonationPane();
                 WindowManager.setMainContent(donationPane, true);
