@@ -122,89 +122,118 @@ public class ExtractionTask extends Task {
     }
 
     private File extractGzip() throws IOException {
-        InputStream stream = new GZIPInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), new RunnableWithArg() {
+        File output = new File(dirExtractTo, FilenameUtils.removeExtension(fileToExtract.getName()));
+        try (InputStream stream = new GZIPInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), new RunnableWithArg() {
             @Override
             public void run(Object arg) {
                 onUpdateInternal((int) arg);
             }
         }));
-        File output = new File(dirExtractTo, FilenameUtils.removeExtension(fileToExtract.getName()));
-        OutputStream ostream = new FileOutputStream(output);
-        ioRead(stream, ostream);
-        stream.close();
-        ostream.close();
+             OutputStream ostream = new BufferedOutputStream(new FileOutputStream(output))) {
+            ioRead(stream, ostream);
+        }
         return output;
     }
 
     private File extractZip(boolean keepPath) throws IOException {
-        ZipInputStream zis = new ZipInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), new RunnableWithArg() {
+        try (ZipInputStream zis = new ZipInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), new RunnableWithArg() {
             @Override
             public void run(Object arg) {
                 onUpdateInternal((int) arg);
             }
-        }));
-        ZipEntry zipEntry;
-        while ((zipEntry = zis.getNextEntry()) != null) {
-            String fileName = zipEntry.getName();
-            File newFile = new File(dirExtractTo, keepPath ? fileName : FilenameUtils.getName(fileName));
-            if (zipEntry.isDirectory()) {
-                if (!newFile.exists()) {
-                    Files.createDirectories(newFile.toPath());
+        }))) {
+            ZipEntry zipEntry;
+            while (!STATUS.ABORTED.equals(status) && (zipEntry = zis.getNextEntry()) != null) {
+                File newFile = resolveArchiveTarget(zipEntry.getName(), keepPath);
+                if (newFile == null) {
+                    continue;
                 }
-                continue;
-            } else {
-                if (!newFile.getParentFile().exists()) {
-                    Files.createDirectories(newFile.getParentFile().toPath());
+                if (zipEntry.isDirectory()) {
+                    Files.createDirectories(newFile.toPath());
+                    continue;
+                }
+                File parent = newFile.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    Files.createDirectories(parent.toPath());
+                }
+                try (OutputStream ostream = new BufferedOutputStream(new FileOutputStream(newFile))) {
+                    ioRead(zis, ostream);
                 }
             }
-            FileOutputStream ostream = new FileOutputStream(newFile);
-            ioRead(zis, ostream);
-            ostream.close();
         }
-        zis.close();
         return dirExtractTo;
     }
 
     private File extractTar(boolean keepPath) throws IOException {
-        TarArchiveInputStream tarIn = new TarArchiveInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), arg -> onUpdateInternal((int) arg)));
-        return extractTarInternal(tarIn, keepPath);
+        try (TarArchiveInputStream tarIn = new TarArchiveInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), arg -> onUpdateInternal((int) arg)))) {
+            return extractTarInternal(tarIn, keepPath);
+        }
     }
 
     private File extractTgz(boolean keepPath) throws IOException {
-        TarArchiveInputStream tarIn = new TarArchiveInputStream(new GZIPInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), arg -> onUpdateInternal((int) arg))));
-        return extractTarInternal(tarIn, keepPath);
+        try (TarArchiveInputStream tarIn = new TarArchiveInputStream(new GZIPInputStream(new FeedbackInputStream(new BufferedInputStream(new FileInputStream(fileToExtract), FILE_READ_BLOCK_SIZE), arg -> onUpdateInternal((int) arg))))) {
+            return extractTarInternal(tarIn, keepPath);
+        }
     }
 
     private File extractTarInternal(TarArchiveInputStream tarIn, boolean keepPath) throws IOException {
         ArchiveEntry entry;
-        while ((entry = tarIn.getNextEntry()) != null) {
-            File tmpFile = new File(dirExtractTo, keepPath ? entry.getName() : FilenameUtils.getName(entry.getName()));
-            if (entry.isDirectory()) {
-                tmpFile.mkdirs();
+        while (!STATUS.ABORTED.equals(status) && (entry = tarIn.getNextEntry()) != null) {
+            File tmpFile = resolveArchiveTarget(entry.getName(), keepPath);
+            if (tmpFile == null) {
                 continue;
             }
-            OutputStream out = new FileOutputStream(tmpFile);
-            ioRead(tarIn, out);
-            out.close();
+            if (entry.isDirectory()) {
+                Files.createDirectories(tmpFile.toPath());
+                continue;
+            }
+            File parent = tmpFile.getParentFile();
+            if (parent != null) {
+                Files.createDirectories(parent.toPath());
+            }
+            try (OutputStream out = new BufferedOutputStream(new FileOutputStream(tmpFile))) {
+                ioRead(tarIn, out);
+            }
         }
-        tarIn.close();
         return dirExtractTo;
+    }
+
+    /**
+     * Resolves an archive entry to a file inside the extraction directory.
+     * Archives are untrusted input: entries containing "../" or absolute
+     * paths must never be able to write outside of dirExtractTo (zip slip).
+     */
+    private File resolveArchiveTarget(String entryName, boolean keepPath) throws IOException {
+        String relative = keepPath ? entryName : FilenameUtils.getName(entryName);
+        if (relative == null || relative.isEmpty()) {
+            return null;
+        }
+        File base = dirExtractTo.getCanonicalFile();
+        File target = new File(base, relative).getCanonicalFile();
+        String basePath = base.getPath();
+        String targetPath = target.getPath();
+        if (!targetPath.equals(basePath) && !targetPath.startsWith(basePath + File.separator)) {
+            throw new IOException("Archive entry escapes extraction directory: " + entryName);
+        }
+        return target;
     }
 
     private void ioRead(InputStream stream, OutputStream ostream) throws IOException {
         byte[] buffer = new byte[READ_BLOCK_SIZE];
-        int read = stream.read(buffer);
-        while (read > 0 && !STATUS.ABORTED.equals(status)) {
-            if (STATUS.PAUSED.equals(status)) {
+        int read;
+        while (!STATUS.ABORTED.equals(status) && (read = stream.read(buffer)) > 0) {
+            while (STATUS.PAUSED.equals(status) && !STATUS.ABORTED.equals(status)) {
                 try {
                     Thread.sleep(100);
                 } catch (InterruptedException e) {
-                    e.printStackTrace();
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Extraction interrupted", e);
                 }
-                continue;
+            }
+            if (STATUS.ABORTED.equals(status)) {
+                break;
             }
             ostream.write(buffer, 0, read);
-            read = stream.read(buffer);
         }
     }
 

@@ -31,8 +31,14 @@ public class DownloadTask extends Task {
         this.headers = headers;
     }
 
+    private static final int MAX_REDIRECTS = 5;
+
     @Override
     protected void startInternal() {
+        download(0);
+    }
+
+    private void download(int redirects) {
         EasyHttp easyRequest = new EasyHttp().url(url);
         if (headers != null) {
             easyRequest.headers(headers);
@@ -44,32 +50,41 @@ public class DownloadTask extends Task {
             error(e);
             return;
         }
+        int responseCode;
+        try {
+            responseCode = request.getResponseCode();
+        } catch (CustomHttpException e) {
+            error(e);
+            return;
+        }
+        if (responseCode >= 300 && responseCode < 400) {
+            if (redirects >= MAX_REDIRECTS) {
+                request.abort();
+                error(new CustomHttpException("Too many redirects (" + MAX_REDIRECTS + ")"));
+                return;
+            }
+            String location;
+            try {
+                location = request.getResponseHeaders().get("location").get(0);
+            } catch (Exception e) {
+                request.abort();
+                error(new CustomHttpException("Redirect without location header", e));
+                return;
+            }
+            request.abort();
+            url = location;
+            download(redirects + 1);
+            return;
+        } else if (responseCode != 200) {
+            request.abort();
+            error(new CustomHttpException("Response code is not valid: " + responseCode));
+            return;
+        }
         HttpEntity entity;
         try {
             entity = request.getResponseEntity();
         } catch (Exception e) {
             error(e);
-            return;
-        }
-        int responseCode = 200;
-        try {
-            responseCode = request.getResponseCode();
-        } catch (CustomHttpException e) {
-            error(e);
-        }
-        if (responseCode == 302) {
-            String location;
-            try {
-                location = request.getResponseHeaders().get("location").get(0);
-            } catch (Exception e) {
-                error(e);
-                return;
-            }
-            url = location;
-            startInternal();
-            return;
-        } else if (responseCode != 200) {
-            error(new CustomHttpException("Response code is not valid: " + responseCode));
             return;
         }
         if (this.destination == null) {
@@ -82,31 +97,22 @@ public class DownloadTask extends Task {
             finished(this.destination);
             return;
         }
-        InputStream downloadStream;
-        try {
-            downloadStream = entity.getContent();
-        } catch (IOException e) {
-            error(e);
-            return;
-        }
-        BufferedOutputStream outputStream;
-        try {
-            outputStream = new BufferedOutputStream(new FileOutputStream(destination));
-        } catch (FileNotFoundException e) {
-            error(e);
-            return;
-        }
+        downloaded = 0;
         byte[] buffer = new byte[DOWNLOAD_CHUNCK];
-        while (!STATUS.ABORTED.equals(status)) {
-            if (STATUS.PAUSED.equals(status)) {
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
+        try (InputStream downloadStream = entity.getContent();
+             OutputStream outputStream = new BufferedOutputStream(new FileOutputStream(destination))) {
+            while (!STATUS.ABORTED.equals(status)) {
+                while (STATUS.PAUSED.equals(status) && !STATUS.ABORTED.equals(status)) {
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new InterruptedIOException("Download interrupted");
+                    }
                 }
-                continue;
-            }
-            try {
+                if (STATUS.ABORTED.equals(status)) {
+                    break;
+                }
                 int read = downloadStream.read(buffer);
                 if (read < 0) {
                     break;
@@ -114,19 +120,15 @@ public class DownloadTask extends Task {
                 outputStream.write(buffer, 0, read);
                 downloaded += read;
                 update(downloaded);
-            } catch (IOException e) {
-                error(e);
-                return;
             }
-        }
-        try {
-            downloadStream.close();
-            outputStream.close();
         } catch (IOException e) {
+            request.abort();
             error(e);
             return;
         }
-        if (!STATUS.ABORTED.equals(status)) {
+        if (STATUS.ABORTED.equals(status)) {
+            request.abort();
+        } else {
             finished(destination);
         }
     }

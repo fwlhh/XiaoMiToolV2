@@ -7,6 +7,7 @@ import com.xiaomitool.v2.logging.Log;
 import com.xiaomitool.v2.resources.ResourcesManager;
 import com.xiaomitool.v2.utility.Pair;
 import com.xiaomitool.v2.utility.utils.SettingsUtils;
+import com.xiaomitool.v2.utility.utils.XmlUtils;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -16,7 +17,6 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
@@ -24,8 +24,8 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.BufferedInputStream;
 import java.io.FileInputStream;
-import java.io.FileWriter;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -44,9 +44,14 @@ public class Lang {
             {"hi_IN", "हिन्दी"},
             {"kk_KZ", "Қазақша"},
     };
-    private static HashMap<String, LinkedHashMap<String, RegionLanguage>> loadedLanguages = new HashMap<>();
-    private static HashMap<String, String> dictionary = new HashMap<>();
-    private static HashMap<String, String> englishDictionary = new HashMap<>();
+    private static final HashMap<String, LinkedHashMap<String, RegionLanguage>> loadedLanguages = new HashMap<>();
+    /**
+     * Replaced as a whole after parsing (never mutated in place) so readers
+     * on the JavaFX thread always see a complete dictionary; volatile gives
+     * safe publication across threads.
+     */
+    private static volatile HashMap<String, String> dictionary = new HashMap<>();
+    private static volatile HashMap<String, String> englishDictionary = new HashMap<>();
     private static String langHost = null;
 
     public static void initOnlineLangs(String host) throws CustomHttpException {
@@ -58,7 +63,7 @@ public class Lang {
         registerBundledLanguages();
     }
 
-    private static void registerLanguage(RegionLanguage rl) {
+    private static synchronized void registerLanguage(RegionLanguage rl) {
         LinkedHashMap<String, RegionLanguage> subMap = loadedLanguages.computeIfAbsent(rl.getLangCode(), k -> new LinkedHashMap<>());
         subMap.put(rl.getRegionCode(), rl);
     }
@@ -67,7 +72,7 @@ public class Lang {
      * Makes sure the languages shipped inside the tool are always offered in
      * the settings window, even when the online language index is unreachable.
      */
-    private static void registerBundledLanguages() {
+    private static synchronized void registerBundledLanguages() {
         for (String[] bundled : BUNDLED_LANGUAGES) {
             String[] parts = bundled[0].split("_", 2);
             String lang = parts[0];
@@ -106,7 +111,7 @@ public class Lang {
         return null;
     }
 
-    public static List<Pair<String, String>> getComboChoices() {
+    public static synchronized List<Pair<String, String>> getComboChoices() {
         registerBundledLanguages();
         List<Pair<String, String>> result = new ArrayList<>();
         for (LinkedHashMap<String, RegionLanguage> langEntry : loadedLanguages.values()) {
@@ -135,11 +140,13 @@ public class Lang {
     }
 
     private static String getFormat(String id) throws Exception {
-        String format = dictionary.get(id);
+        HashMap<String, String> current = dictionary;
+        String format = current == null ? null : current.get(id);
         if (format == null) {
             // Fall back to the English text of the same key so a missing
             // translation never crashes a procedure.
-            format = englishDictionary.get(id);
+            HashMap<String, String> english = englishDictionary;
+            format = english == null ? null : english.get(id);
         }
         if (format == null) {
             throw new Exception("Missing text id:" + id);
@@ -148,8 +155,7 @@ public class Lang {
     }
 
     public static void saveToXmlFile(Path filepath) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = factory.newDocumentBuilder();
+        DocumentBuilder builder = XmlUtils.newDocumentBuilder();
         Document doc = builder.newDocument();
         Element root = doc.createElement("strings");
         doc.appendChild(root);
@@ -176,7 +182,7 @@ public class Lang {
      * Makes sure the English texts are available as a fallback for missing
      * translation keys, even when a non-English language is active.
      */
-    private static void ensureEnglishDictionary() {
+    private static synchronized void ensureEnglishDictionary() {
         if (englishDictionary != null && !englishDictionary.isEmpty()) {
             return;
         }
@@ -202,9 +208,8 @@ public class Lang {
     }
 
     private static void loadFromInputStream(InputStream inputStream, boolean isEnglish) throws Exception {
-        HashMap<String, String> target = isEnglish ? englishDictionary : new HashMap<>();
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = factory.newDocumentBuilder();
+        HashMap<String, String> target = new HashMap<>();
+        DocumentBuilder builder = XmlUtils.newDocumentBuilder();
         Document doc = builder.parse(inputStream);
         NodeList els = doc.getElementsByTagName(STRING_ELEMNENT_NAME);
         for (int i = 0; i < els.getLength(); ++i) {
@@ -235,15 +240,17 @@ public class Lang {
             value = value.replaceAll("\\\\n", "\n");
             target.put(id, value);
         }
-        inputStream.close();
-        if (!isEnglish) {
+        if (isEnglish) {
+            englishDictionary = target;
+        } else {
             dictionary = target;
         }
     }
 
     private static void loadFromXmlFile(Path filepath) throws Exception {
-        FileInputStream inputStream = new FileInputStream(filepath.toFile());
-        loadFromInputStream(inputStream);
+        try (InputStream inputStream = new FileInputStream(filepath.toFile())) {
+            loadFromInputStream(inputStream);
+        }
         Log.info("Loading language from file: " + filepath.toString());
     }
 
@@ -261,7 +268,7 @@ public class Lang {
         Log.info("Loading bundled language: " + langCode);
     }
 
-    public static void load() {
+    public static synchronized void load() {
         // The language list is needed to resolve the system language even
         // when the online index could not be loaded at startup.
         registerBundledLanguages();
@@ -330,13 +337,10 @@ public class Lang {
         if (!response.isAllRight()) {
             throw new Exception("Failed to download the lang file: " + response.getCode());
         }
-        try {
+        if (destination.getParent() != null) {
             Files.createDirectories(destination.getParent());
-        } catch (Exception e) {
         }
-        try (FileWriter writer = new FileWriter(destination.toFile())) {
-            writer.write(response.getBody());
-        }
+        Files.write(destination, response.getBody().getBytes(StandardCharsets.UTF_8));
     }
 
     private static boolean tryLoadLangCode(String langCode) {
@@ -368,7 +372,7 @@ public class Lang {
         return getBestFittingRegionLanguage(locale.getLanguage(), locale.getCountry());
     }
 
-    private static RegionLanguage getBestFittingRegionLanguage(String lang, String region) {
+    private static synchronized RegionLanguage getBestFittingRegionLanguage(String lang, String region) {
         LinkedHashMap<String, RegionLanguage> regionsForLang = lang == null ? null : loadedLanguages.get(lang.toLowerCase());
         if (regionsForLang == null) {
             return null;

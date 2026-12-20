@@ -279,6 +279,7 @@ public class SettingsController extends DefaultController {
                     path = choice.getAbsolutePath();
                 }
                 SettingsUtils.saveOpt(SettingsUtils.PREF_EXTRACT_DIR, path);
+                SettingsUtils.save();
                 TEXT_EXTRACT.setText(path);
             }
         });
@@ -301,6 +302,7 @@ public class SettingsController extends DefaultController {
                     path = choice.getAbsolutePath();
                 }
                 SettingsUtils.saveOpt(SettingsUtils.PREF_DOWNLOAD_DIR, path);
+                SettingsUtils.save();
                 TEXT_DOWNLOAD.setText(path);
             }
         });
@@ -336,6 +338,7 @@ public class SettingsController extends DefaultController {
                 // Reset returns to the defaults, which keep the login session
                 // saved across restarts. The saved session itself is kept.
                 CHECK_SAVE_LOGIN.setSelected(true);
+                SettingsUtils.save();
             }
         });
     }

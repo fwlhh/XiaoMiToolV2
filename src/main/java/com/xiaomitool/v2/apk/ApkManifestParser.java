@@ -1,10 +1,10 @@
 package com.xiaomitool.v2.apk;
 
+import com.xiaomitool.v2.utility.utils.XmlUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.InputStream;
 
@@ -16,9 +16,7 @@ public class ApkManifestParser {
     }
 
     private DocumentBuilder getDocBuilder() throws ParserConfigurationException {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        return builder;
+        return XmlUtils.newDocumentBuilder();
     }
 
     private Element getRoot() {

@@ -50,6 +50,7 @@ public abstract class Task {
 
     private void start(boolean sameThread) {
         status = STATUS.RUNNING;
+        nextLogStep = 0;
         timeStart = LocalDateTime.now();
         timeLatestUpdate = LocalDateTime.now();
         Log.info("Starting task: same thread: " + sameThread + " : " + this);
@@ -69,17 +70,24 @@ public abstract class Task {
     }
 
     protected void update(long done) {
-        if (done >= 0 || totalSize > 0) {
-            long percent = done / totalSize;
+        LocalDateTime now = LocalDateTime.now();
+        if (timeStart == null) {
+            timeStart = now;
+        }
+        if (timeLatestUpdate == null) {
+            timeLatestUpdate = now;
+        }
+        if (totalSize > 0 && done >= 0) {
+            long percent = Math.min(100, (done * 100) / totalSize);
             if (percent >= nextLogStep) {
                 Log.info("Task completed at " + percent + "%");
                 nextLogStep += 10;
             }
         }
         this.latestUpdate = done;
-        Duration durationLatest = Duration.between(timeLatestUpdate, LocalDateTime.now());
-        timeLatestUpdate = (LocalDateTime) durationLatest.addTo(timeLatestUpdate);
-        Duration durationTotal = Duration.between(timeStart, timeLatestUpdate);
+        Duration durationLatest = Duration.between(timeLatestUpdate, now);
+        timeLatestUpdate = now;
+        Duration durationTotal = Duration.between(timeStart, now);
         listener.onUpdate(done, totalSize, durationLatest, durationTotal);
     }
 

@@ -236,7 +236,7 @@ public class CustomHttpRequest {
         }
 
         public String getType() {
-            return this.getType();
+            return this.type;
         }
     }
 }

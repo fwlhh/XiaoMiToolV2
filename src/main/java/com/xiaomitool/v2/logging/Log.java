@@ -49,10 +49,13 @@ public class Log {
     }
 
     public static void printStackTrace(Throwable e) {
+        if (e == null) {
+            return;
+        }
         StringWriter sw = new StringWriter();
         PrintWriter pw = new PrintWriter(sw);
         e.printStackTrace(pw);
-        String sStackTrace = sw.toString();
+        error(sw.toString());
     }
 
     public static void process(Object arg, boolean isFeedback) {
@@ -64,13 +67,15 @@ public class Log {
     }
 
     private static void log(String prefix, Object arg, boolean isFeedback, boolean is_private) {
-        StackTraceElement[] stackTraceElements = Thread.currentThread().getStackTrace();
         String classLog = "";
-        if (ADVANCED_LOG && stackTraceElements.length > 3) {
-            String callerClass = stackTraceElements[3].getClassName();
-            int index = callerClass.lastIndexOf('.');
-            callerClass = index > -1 ? callerClass.substring(index + 1) : callerClass;
-            classLog = "[" + callerClass + "::" + stackTraceElements[3].getMethodName() + "]";
+        if (ADVANCED_LOG) {
+            StackTraceElement[] stackTraceElements = Thread.currentThread().getStackTrace();
+            if (stackTraceElements.length > 3) {
+                String callerClass = stackTraceElements[3].getClassName();
+                int index = callerClass.lastIndexOf('.');
+                callerClass = index > -1 ? callerClass.substring(index + 1) : callerClass;
+                classLog = "[" + callerClass + "::" + stackTraceElements[3].getMethodName() + "]";
+            }
         }
         String out = String.format("%s[%-6s][%06x]%s %s", LogUtils.getTimeStamp(), prefix, Thread.currentThread().hashCode(), classLog, arg == null ? "null" : arg.toString());
         if (Log.ADVANCED_LOG || LIVE_LOG) {

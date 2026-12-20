@@ -64,7 +64,7 @@ public class SettingsUtils extends HashMap<String, String> {
     private static boolean loaded = false, toSave = false;
     private static Region selectedRegion = null;
 
-    public static void load() {
+    public static synchronized void load() {
         if (loaded) {
             return;
         }
@@ -115,21 +115,21 @@ public class SettingsUtils extends HashMap<String, String> {
         }
     }
 
-    public static Path getDownloadPath() {
-        String path = instance.get(PREF_DOWNLOAD_DIR);
+    public static synchronized Path getDownloadPath() {
+        String path = getOpt(PREF_DOWNLOAD_DIR);
         if (path != null) {
             return Paths.get(path);
         }
         return ResourcesManager.getTmpPath();
     }
 
-    public static void saveOpt(String key, String value) {
+    public static synchronized void saveOpt(String key, String value) {
         toSave = true;
         instance.put(key, value);
     }
 
-    public static Path getExtractPath() {
-        String path = instance.get(PREF_EXTRACT_DIR);
+    public static synchronized Path getExtractPath() {
+        String path = getOpt(PREF_EXTRACT_DIR);
         if (path != null) {
             return Paths.get(path);
         }
@@ -140,7 +140,7 @@ public class SettingsUtils extends HashMap<String, String> {
         return instance;
     }
 
-    public static String getOpt(String key) {
+    public static synchronized String getOpt(String key) {
         return instance.get(key);
     }
 
@@ -156,7 +156,8 @@ public class SettingsUtils extends HashMap<String, String> {
         return getExtractPath().resolve(basename + (index == 0 ? "" : "_" + index)).toFile();
     }
 
-    public static void unset(String key) {
+    public static synchronized void unset(String key) {
+        toSave = true;
         instance.remove(key);
     }
 
@@ -203,7 +204,7 @@ public class SettingsUtils extends HashMap<String, String> {
      * between runs. Session persistence is enabled by default; the setting in
      * the settings window ("Save user login session") can turn it off.
      */
-    public static boolean isSessionPersistenceEnabled() {
+    public static synchronized boolean isSessionPersistenceEnabled() {
         String saveSession = getOpt(PREF_SAVE_SESSION);
         if (saveSession == null) {
             return true;
@@ -211,7 +212,7 @@ public class SettingsUtils extends HashMap<String, String> {
         return !"false".equalsIgnoreCase(saveSession);
     }
 
-    public static void setSessionPersistenceEnabled(boolean enabled) {
+    public static synchronized void setSessionPersistenceEnabled(boolean enabled) {
         saveOpt(PREF_SAVE_SESSION, enabled ? "true" : "false");
         if (!enabled) {
             clearSession();
@@ -225,7 +226,7 @@ public class SettingsUtils extends HashMap<String, String> {
      * Stores the current Xiaomi credentials on disk (encrypted). Called right
      * after a successful login and on a clean exit.
      */
-    public static void saveSession(XiaomiKeystore keystore) {
+    public static synchronized void saveSession(XiaomiKeystore keystore) {
         if (keystore == null || keystore.isEmpty()) {
             return;
         }
@@ -244,7 +245,7 @@ public class SettingsUtils extends HashMap<String, String> {
     /**
      * Removes the saved session from memory and from the settings file.
      */
-    public static void clearSession() {
+    public static synchronized void clearSession() {
         instance.remove(SESSION_TOKEN);
         instance.remove(SESSION_TOKEN + ".key");
         toSave = true;
@@ -256,7 +257,7 @@ public class SettingsUtils extends HashMap<String, String> {
      *
      * @return true when a saved session was restored.
      */
-    public static boolean loadSession(XiaomiKeystore keystore) {
+    public static synchronized boolean loadSession(XiaomiKeystore keystore) {
         if (keystore == null || !isSessionPersistenceEnabled()) {
             return false;
         }
@@ -273,7 +274,7 @@ public class SettingsUtils extends HashMap<String, String> {
         }
     }
 
-    public static void saveOptEncrpyted(String key, String value) {
+    public static synchronized void saveOptEncrpyted(String key, String value) {
         String txtKey = StrUtils.randomWord(16);
         String md5 = Hash.md5Hex(txtKey);
         String encKey = md5.substring(0, 16);
@@ -289,7 +290,7 @@ public class SettingsUtils extends HashMap<String, String> {
         saveOpt(key + ".key", txtKey);
     }
 
-    public static String getOptDecrypted(String key) {
+    public static synchronized String getOptDecrypted(String key) {
         String txtKey = getOpt(key + ".key");
         if (txtKey == null) {
             return null;
@@ -310,9 +311,9 @@ public class SettingsUtils extends HashMap<String, String> {
         return decrypted;
     }
 
-    public static Region getRegion() {
+    public static synchronized Region getRegion() {
         if (selectedRegion == null) {
-            String code = instance.get(REGION);
+            String code = getOpt(REGION);
             if (code != null) {
                 Region region = Region.fromString(code);
                 selectedRegion = region;
@@ -321,7 +322,7 @@ public class SettingsUtils extends HashMap<String, String> {
         return selectedRegion;
     }
 
-    public static void setRegion(Region region) {
+    public static synchronized void setRegion(Region region) {
         selectedRegion = region;
         instance.put(REGION, region.toString());
         toSave = true;
@@ -333,8 +334,8 @@ public class SettingsUtils extends HashMap<String, String> {
      * language yet, the language of the operating system is used if the tool
      * ships a translation for it (for example Russian for a Russian system).
      */
-    public static String getLanguage() {
-        String lang = instance.get(LANGUAGE);
+    public static synchronized String getLanguage() {
+        String lang = getOpt(LANGUAGE);
         if (lang != null) {
             return lang;
         }
@@ -350,19 +351,23 @@ public class SettingsUtils extends HashMap<String, String> {
     }
 
     public static void setLanguage(String langCode) {
-        instance.put(LANGUAGE, langCode);
-        toSave = true;
-        save();
+        // Do the file read/parse in Lang.load() outside the settings lock:
+        // Lang.load() calls SettingsUtils.getLanguage(), so holding this lock
+        // while taking Lang's lock would invert the lock order.
+        synchronized (SettingsUtils.class) {
+            instance.put(LANGUAGE, langCode);
+            toSave = true;
+            save();
+        }
         Lang.load();
         MainWindowController mainWindowController = MainWindowController.getInstance();
         if (mainWindowController != null) {
             mainWindowController.retext();
         }
-
     }
 
-    public static String requirePCId() {
-        String pcId = instance.get(PC_ID);
+    public static synchronized String requirePCId() {
+        String pcId = getOpt(PC_ID);
         if (StrUtils.isNullOrEmpty(pcId) || "null".equals(pcId)) {
             pcId = XiaomiKeystore.getInstance().getPcId();
             if (StrUtils.isNullOrEmpty(pcId)) {

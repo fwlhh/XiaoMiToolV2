@@ -2,6 +2,7 @@ package com.xiaomitool.v2.adb;
 
 import com.xiaomitool.v2.adb.device.Device;
 import com.xiaomitool.v2.logging.Log;
+import com.xiaomitool.v2.utility.utils.XmlUtils;
 import org.apache.commons.codec.binary.Hex;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -10,7 +11,6 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.File;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -172,15 +172,13 @@ public class AdbUtils {
     }
 
     public static HashMap<String, String> parseFeaturesFile(String features) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = factory.newDocumentBuilder();
+        DocumentBuilder builder = XmlUtils.newDocumentBuilder();
         Document document = builder.parse(new InputSource(new StringReader(features)));
         return parseFeaturesFile(document);
     }
 
     public static HashMap<String, String> parseFeaturesFile(File features) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = factory.newDocumentBuilder();
+        DocumentBuilder builder = XmlUtils.newDocumentBuilder();
         Document document = builder.parse(features);
         return parseFeaturesFile(document);
     }

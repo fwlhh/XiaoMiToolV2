@@ -71,12 +71,15 @@ public class EasyHttp {
         if (DEBUG_PROXY) {
             this.proxy("127.0.0.1", 8888);
         }
-        if (cookies.size() > 0) {
-            String cookieString = "";
+        if (!cookies.isEmpty()) {
+            StringBuilder cookieString = new StringBuilder();
             for (Map.Entry<String, String> entry : cookies.entrySet()) {
-                cookieString += entry.getKey() + "=" + entry.getValue() + "; ";
+                if (cookieString.length() > 0) {
+                    cookieString.append("; ");
+                }
+                cookieString.append(entry.getKey()).append('=').append(entry.getValue());
             }
-            request.addHeader("Cookie", cookieString);
+            request.addHeader("Cookie", cookieString.toString());
         }
         if (headOnly) {
             request.setHeadRequest();

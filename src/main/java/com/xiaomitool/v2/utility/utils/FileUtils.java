@@ -24,18 +24,17 @@ public class FileUtils {
     }
 
     public static String readAll(File file) throws IOException {
-        BufferedInputStream inputStream = new BufferedInputStream(new FileInputStream(file), FILE_READ_BUFFER_SIZE);
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        IOUtils.copy(inputStream, outputStream, FILE_READ_BUFFER_SIZE);
-        outputStream.close();
-        inputStream.close();
-        return outputStream.toString();
+        try (BufferedInputStream inputStream = new BufferedInputStream(new FileInputStream(file), FILE_READ_BUFFER_SIZE);
+             ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+            IOUtils.copy(inputStream, outputStream, FILE_READ_BUFFER_SIZE);
+            return outputStream.toString(ResourcesConst.interalCharset());
+        }
     }
 
     public static void writeAll(File file, String output) throws IOException {
-        BufferedOutputStream outputStream = new BufferedOutputStream(new FileOutputStream(file), FILE_READ_BUFFER_SIZE);
-        outputStream.write(output.getBytes(ResourcesConst.interalCharset()));
-        outputStream.close();
+        try (BufferedOutputStream outputStream = new BufferedOutputStream(new FileOutputStream(file), FILE_READ_BUFFER_SIZE)) {
+            outputStream.write(output.getBytes(ResourcesConst.interalCharset()));
+        }
     }
 
     public static File selectFile(String title, FileChooser.ExtensionFilter... extensions) {
@@ -55,7 +54,11 @@ public class FileUtils {
         try (Stream<Path> files = Files.walk(directory, maxDepth)) {
             return files
                     .filter(path -> {
-                        String fn = path.getFileName().toString().toLowerCase();
+                        Path name = path.getFileName();
+                        if (name == null) {
+                            return false;
+                        }
+                        String fn = name.toString();
                         return caseSensitive ? filename.equals(fn) : filename.equalsIgnoreCase(fn);
                     }).findFirst().orElse(null);
         }

@@ -28,7 +28,6 @@ public class ResourcesManager {
     private static final String ADB_EXE = "adb";
     private static final String FASTBOOT_EXE = "fastboot";
     private static final String XIAOMITOOL_JAR = "XiaoMiTool.jar";
-    private static final String APP_VERSION = "2.2.1";
     /**
      * Languages shipped with the tool (must match Lang.BUNDLED_LANGUAGES).
      */
@@ -143,8 +142,6 @@ public class ResourcesManager {
 
     private static boolean setCurrentPath(Path path) {
         currentPath = path;
-        if (path != null) {
-        }
         return path != null;
     }
 
@@ -186,7 +183,7 @@ public class ResourcesManager {
     private static boolean isDistributionLayout(Path path) {
         Path root = path.getParent();
         return root != null
-                && Files.isRegularFile(root.resolve("lib").resolve("XiaomiToolV2-" + APP_VERSION + ".jar"))
+                && findApplicationJar(root.resolve("lib")) != null
                 && hasResources(root);
     }
 
