@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.procedure;
 
 import com.xiaomitool.v2.adb.device.Device;
+import com.xiaomitool.v2.engine.ToolRunner;
 import com.xiaomitool.v2.adb.device.DeviceManager;
 import com.xiaomitool.v2.gui.visual.InstallPane;
 import com.xiaomitool.v2.logging.Log;
@@ -66,6 +67,11 @@ public class ProcedureRunner extends GuiListener {
                 }
             }
         } catch (InterruptedException e) {
+            // The user pressed "back to start": the flow was cancelled on
+            // purpose, do not report it as a procedure error.
+            if (ToolRunner.isStaleFlowThread()) {
+                return Command.SINKED;
+            }
             try {
                 cmd = handleException(new InstallException(e), runnable);
             } catch (InterruptedException e1) {

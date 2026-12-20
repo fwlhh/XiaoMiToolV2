@@ -115,6 +115,7 @@
 <string id="procedure_exc_details">Тип ошибки: %1$s\nОписание ошибки: %2$s</string>
 <string id="cancel">Отмена</string>
 <string id="step_back">Назад</string>
+<string id="back_to_start">← Назад к выбору</string>
 <string id="driver_fixing_mtp">Исправление проблем с драйвером MTP</string>
 <string id="driver_installing">Установка драйвера %1$s</string>
 <string id="fetching_download_url">Получение ссылки для загрузки</string>

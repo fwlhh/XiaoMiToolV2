@@ -7,9 +7,11 @@ import com.xiaomitool.v2.utility.NotNull;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
@@ -54,20 +56,27 @@ public class ButtonPane extends VBox {
     private void buildButtons(HBox buttonPane, Iterable<String> buttonText) {
         buttonPane.setSpacing(20);
         buttonPane.setAlignment(Pos.CENTER);
-        int i = 0;
         double fontSize = buttonHeight / 3.333;
-        double size = findButtonSize(buttonText, fontSize) + 30;
         for (String text : buttonText) {
             CustomButton button = new CustomButton(text);
             button.setPrefHeight(0.7 * buttonHeight);
-            button.setPrefWidth(size);
-            button.setMinWidth(3 * buttonHeight);
-            button.setFont(Font.font(fontSize));
+            // Measure with the font and weight the button is rendered with
+            // (Theme styles buttons with -fx-font-weight: 600 and horizontal
+            // padding of 18px per side). Using the old system-font measurement
+            // plus 30px was narrower than the padding alone, so long localized
+            // labels (for example "How to enter fastboot mode?" in Russian)
+            // were clipped with an ellipsis.
+            javafx.scene.text.Font buttonFont = Theme.font(FontWeight.SEMI_BOLD, fontSize);
+            Text measure = new Text(text == null ? "" : text);
+            measure.setFont(buttonFont);
+            double width = Math.max(3 * buttonHeight, measure.getLayoutBounds().getWidth() + 2 * 18 + 36);
+            button.setPrefWidth(width);
+            button.setMinWidth(Region.USE_PREF_SIZE);
+            button.setFont(buttonFont);
             button.setText(text);
             buttonPane.getChildren().add(button);
             buttons.add(button);
             idClickReceiver.addNode(button);
-            ++i;
         }
     }
 
@@ -86,17 +95,6 @@ public class ButtonPane extends VBox {
         t.setWrappingWidth(WindowManager.getContentWidth() - 150);
         t.setTextAlignment(TextAlignment.CENTER);
         setContent(t);
-    }
-
-    private double findButtonSize(Iterable<String> text, double fontSize) {
-        double max = 0;
-        for (String t : text) {
-            Text b = new Text(t);
-            b.setFont(Font.font(fontSize));
-            double w = b.getLayoutBounds().getWidth();
-            max = Double.max(max, w);
-        }
-        return max;
     }
 
     public int waitClick() throws InterruptedException {

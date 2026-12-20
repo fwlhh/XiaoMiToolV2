@@ -5,6 +5,7 @@ import com.xiaomitool.v2.adb.device.DeviceAnswers;
 import com.xiaomitool.v2.adb.device.DeviceManager;
 import com.xiaomitool.v2.adb.device.DeviceProperties;
 import com.xiaomitool.v2.engine.ToolManager;
+import com.xiaomitool.v2.engine.ToolRunner;
 import com.xiaomitool.v2.engine.actions.ActionsDynamic;
 import com.xiaomitool.v2.gui.WindowManager;
 import com.xiaomitool.v2.gui.visual.ButtonPane;
@@ -282,16 +283,28 @@ public class GenericInstall {
                 }
                 final Device device = Procedures.requireDevice(runner);
                 final Thread lastThread = Thread.currentThread();
+                final int flowGen = ToolRunner.flowGeneration();
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        try {
-                            ActionsDynamic.MAIN_SCREEN_LOADING(LRes.LOADING).run();
-                            lastThread.interrupt();
-                            ActionsDynamic.START_PROCEDURE(device, RNode.sequence(unstashContext(), start), runner, start).run();
-                        } catch (InterruptedException e) {
-                            Log.warn("Main tool runner thread interrutped: " + e.getMessage());
-                        }
+                        ToolRunner.runAsFlowThread(flowGen, new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    if (!ToolRunner.isFlowActive(flowGen)) {
+                                        return;
+                                    }
+                                    ActionsDynamic.MAIN_SCREEN_LOADING(LRes.LOADING).run();
+                                    lastThread.interrupt();
+                                    if (!ToolRunner.isFlowActive(flowGen)) {
+                                        return;
+                                    }
+                                    ActionsDynamic.START_PROCEDURE(device, RNode.sequence(unstashContext(), start), runner, start).run();
+                                } catch (InterruptedException e) {
+                                    Log.warn("Main tool runner thread interrutped: " + e.getMessage());
+                                }
+                            }
+                        });
                     }
                 }).start();
                 Thread.sleep(1000 * 3600 * 24);

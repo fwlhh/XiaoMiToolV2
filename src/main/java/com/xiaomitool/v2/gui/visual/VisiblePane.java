@@ -138,6 +138,23 @@ public class VisiblePane {
         pane.getChildren().clear();
     }
 
+    /**
+     * Drops every stacked screen and resets the stack mode, so the next
+     * {@link #add(Node)} starts from a clean state (used when returning to
+     * the initial choice).
+     */
+    public void reset() {
+        synchronized (removeBuffer) {
+            removeBuffer.clear();
+        }
+        synchronized (children) {
+            children.clear();
+        }
+        pane.getChildren().clear();
+        keepStack = false;
+        onEmpty = null;
+    }
+
     public void onEmpty(Pane pane) {
         this.onEmpty = pane;
     }

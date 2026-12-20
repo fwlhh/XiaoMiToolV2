@@ -1,6 +1,7 @@
 package com.xiaomitool.v2.gui;
 
 import com.xiaomitool.v2.engine.ToolManager;
+import com.xiaomitool.v2.engine.ToolRunner;
 import com.xiaomitool.v2.gui.controller.*;
 import com.xiaomitool.v2.gui.drawable.DrawableManager;
 import com.xiaomitool.v2.gui.fxml.FxmlManager;
@@ -68,7 +69,7 @@ public class WindowManager {
     }
 
     public static void removeTopContent(boolean instant) {
-        if (mainVisiblePane == null) {
+        if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
             return;
         }
         if (Platform.isFxApplicationThread()) {
@@ -81,14 +82,61 @@ public class WindowManager {
     }
 
     public static void setOnEmpty(Pane pane) {
+        if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
+            return;
+        }
         mainVisiblePane.onEmpty(pane);
+    }
+
+    /**
+     * Clears every screen stacked in the main content area and resets its
+     * stack mode; used when the user goes back to the initial choice.
+     */
+    public static void resetMainContent() {
+        if (mainVisiblePane == null) {
+            return;
+        }
+        Runnable runnable = () -> {
+            mainVisiblePane.reset();
+            if (mainOverlay != null) {
+                mainOverlay.getChildren().clear();
+            }
+        };
+        if (Platform.isFxApplicationThread()) {
+            runnable.run();
+        } else {
+            Platform.runLater(runnable);
+        }
+    }
+
+    /**
+     * Shows or hides the "back to start" link over the main content. The
+     * link is hidden on the initial "how should we work" choice and while
+     * an installation procedure is running.
+     */
+    public static void setBackVisible(boolean visible) {
+        if (ToolRunner.isStaleFlowThread()) {
+            return;
+        }
+        MainWindowController controller = MainWindowController.getInstance();
+        if (controller != null) {
+            controller.setBackVisible(visible);
+        }
+    }
+
+    public static void goBackToStart() {
+        if (ToolRunner.isStaleFlowThread()) {
+            return;
+        }
+        setBackVisible(false);
+        ToolRunner.backToStart();
     }
 
     public static void setMainContent(Node node, boolean deleteUnder) {
         if (node == null) {
             throw new NullPointerException("Cannot set null node");
         }
-        if (mainVisiblePane == null) {
+        if (mainVisiblePane == null || ToolRunner.isStaleFlowThread()) {
             return;
         }
         if (Platform.isFxApplicationThread()) {

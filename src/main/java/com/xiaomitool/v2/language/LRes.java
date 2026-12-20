@@ -119,6 +119,7 @@ public enum LRes {
     PROCEDURE_EXC_DETAILS("Error type: %1$s\nError description: %2$s"),
     CANCEL("Cancel"),
     STEP_BACK("Step back"),
+    BACK_TO_START("← Back to start"),
     DRIVER_FIXING_MTP("Fixing MTP driver issues"),
     DRIVER_INSTALLING("Installing driver %1$s"),
     FETCHING_DOWNLOAD_URL("Fetching download url"),

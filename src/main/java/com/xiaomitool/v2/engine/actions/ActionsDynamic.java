@@ -6,6 +6,7 @@ import com.xiaomitool.v2.adb.device.DeviceAnswers;
 import com.xiaomitool.v2.adb.device.DeviceManager;
 import com.xiaomitool.v2.engine.CommonsMessages;
 import com.xiaomitool.v2.engine.ToolManager;
+import com.xiaomitool.v2.engine.ToolRunner;
 import com.xiaomitool.v2.gui.GuiUtils;
 import com.xiaomitool.v2.gui.PopupWindow;
 import com.xiaomitool.v2.gui.WindowManager;
@@ -416,9 +417,13 @@ public class ActionsDynamic {
             vBox.setAlignment(Pos.CENTER);
             vBox.setSpacing(10);
             WindowManager.setMainContent(GuiUtils.center(vBox), true);
+            final int flowGen = ToolRunner.flowGeneration();
             new Thread(new Runnable() {
                 @Override
                 public void run() {
+                    ToolRunner.runAsFlowThread(flowGen, new Runnable() {
+                        @Override
+                        public void run() {
                     Log.info("Starting find_device_info reboot thread");
                     if (!device.getDeviceProperties().getFastbootProperties().isParsed()) {
                         Log.info("Device fastboot properties are not parsed yet");
@@ -482,14 +487,22 @@ public class ActionsDynamic {
                     } catch (Exception e) {
                         throw new RuntimeException(e);
                     }
+                    if (!ToolRunner.isFlowActive(flowGen)) {
+                        return;
+                    }
                     try {
                         Thread.sleep(1200);
                         if (UnlockStatus.LOCKED.equals(device.getAnswers().getUnlockStatus())) {
                             device.getAnswers().setAnswer(DeviceAnswers.HAS_STOCK_MIUI, YesNoMaybe.YES);
                         }
+                        if (!ToolRunner.isFlowActive(flowGen)) {
+                            return;
+                        }
                         ActionsDynamic.START_PROCEDURE(device, GenericInstall.main(), null, GenericInstall.selectRomAndGo()).run();
                     } catch (InterruptedException e) {
                     }
+                        }
+                    });
                 }
             }).start();
             return 0;
@@ -573,6 +586,9 @@ public class ActionsDynamic {
             @Override
             public int run() throws InterruptedException {
                 Log.info("Starting installation part main procedure");
+                // The back link is hidden while an installation procedure is
+                // running: aborting a running procedure from there is not safe.
+                WindowManager.setBackVisible(false);
                 InstallPane installPane;
                 ProcedureRunner thisRunner;
                 if (runner == null) {
@@ -615,14 +631,20 @@ public class ActionsDynamic {
                 } catch (RMessage rMessage) {
                     rMessage.printStackTrace();
                     if (CommandClass.Command.ABORT.equals(rMessage.getCmd())) {
+                        final int abortGen = ToolRunner.flowGeneration();
                         new Thread(new Runnable() {
                             @Override
                             public void run() {
-                                try {
-                                    //ActionsStatic.ASK_FOR_FEEDBACK().run();
-                                    ActionsStatic.MOD_CHOOSE_SCREEN().run();
-                                } catch (InterruptedException e) {
-                                }
+                                ToolRunner.runAsFlowThread(abortGen, new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        try {
+                                            //ActionsStatic.ASK_FOR_FEEDBACK().run();
+                                            ActionsStatic.MOD_CHOOSE_SCREEN().run();
+                                        } catch (InterruptedException e) {
+                                        }
+                                    }
+                                });
                             }
                         }).start();
                         return 0;

@@ -115,6 +115,7 @@
 <string id="procedure_exc_details">गड़बड़ी का प्रकार: %1$s\nगड़बड़ी का विवरण: %2$s</string>
 <string id="cancel">रद्द करें</string>
 <string id="step_back">एक कदम पीछे</string>
+<string id="back_to_start">← शुरुआत पर वापस</string>
 <string id="driver_fixing_mtp">MTP ड्राइवर की समस्याएँ ठीक की जा रही हैं</string>
 <string id="driver_installing">ड्राइवर %1$s इंस्टॉल हो रहा है</string>
 <string id="fetching_download_url">डाउनलोड URL प्राप्त किया जा रहा है</string>

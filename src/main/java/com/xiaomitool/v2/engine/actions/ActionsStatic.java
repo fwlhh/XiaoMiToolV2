@@ -169,6 +169,7 @@ public class ActionsStatic {
 
     public static RunnableMessage MAIN_MOD_DEVICE() {
         return () -> {
+            WindowManager.setBackVisible(true);
             ActionsDynamic.MAIN_SCREEN_LOADING(LRes.SEARCHING_CONNECTED_DEVICES).run();
             AdbCommunication.restartServer();
             AdbCommunication.registerAutoScanDevices();
@@ -204,6 +205,7 @@ public class ActionsStatic {
 
     public static RunnableMessage MAIN_RECOVER_DEVICE() {
         return () -> {
+            WindowManager.setBackVisible(true);
             int accept = RECOVERY_MODE_EXP().run();
             if (accept == 0) {
                 return MOD_CHOOSE_SCREEN().run();
@@ -485,6 +487,7 @@ public class ActionsStatic {
                     vBox1.setSpacing(20);
                     vBox2.setSpacing(20);
                     WindowManager.setMainContent(hBox, true);
+                    WindowManager.setBackVisible(false);
                 }
             });
             return idClickReceiver.waitClick() % 2;

@@ -75,22 +75,6 @@ public final class Theme {
      * (Hindi), renders correctly with the same look on any OS.
      */
     public static String baseFontFamily = null;
-    private static volatile String fontStylesheetUri = null;
-
-    /**
-     * Writes the bundled font CSS to one process-wide temporary file (removed
-     * on exit) and returns its URI. The URI is cached so every scene shares
-     * the same file instead of creating a new one per window.
-     */
-    private static synchronized String fontStylesheet(String rules) throws java.io.IOException {
-        if (fontStylesheetUri == null) {
-            java.nio.file.Path css = java.nio.file.Files.createTempFile("xmt-fonts", ".css");
-            css.toFile().deleteOnExit();
-            java.nio.file.Files.write(css, rules.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            fontStylesheetUri = css.toUri().toString();
-        }
-        return fontStylesheetUri;
-    }
 
     /**
      * Loads bundled fonts (res/fonts/*.ttf) from the classpath. Called once
@@ -161,24 +145,12 @@ public final class Theme {
         }
         registerBundledFonts();
         scene.setFill(BACKGROUND);
-        if (baseFontFamily != null) {
-            // CSS rule for controls that get their font from CSS (table cells,
-            // combo box popup cells, menu items), so the whole UI uses the
-            // bundled font and not the system default.
-            String rules = ".root { -fx-font-family: \"" + baseFontFamily + "\"; }"
-                    + " .label, .button, .toggle-button, .check-box, .radio-button, .hyperlink, .titled-pane,"
-                    + " .text-input, .text-area, .combo-box-base, .combo-box .list-cell, .combo-box-popup .list-cell,"
-                    + " .table-view, .table-cell, .table-row-cell, .list-view, .list-cell, .menu-item, .tooltip {"
-                    + " -fx-font-family: \"" + baseFontFamily + "\"; }";
-            try {
-                String uri = fontStylesheet(rules);
-                if (uri != null && !scene.getStylesheets().contains(uri)) {
-                    scene.getStylesheets().add(uri);
-                }
-            } catch (Exception e) {
-                com.xiaomitool.v2.logging.Log.warn("Cannot apply bundled font stylesheet: " + e.getMessage());
-            }
-        }
+        // The bundled font is applied programmatically in styleNode() (see
+        // applyBaseFont) instead of with a scene stylesheet: a CSS rule for
+        // -fx-font-family on controls resets their -fx-font (and therefore
+        // their font size) to the default 13px on every later CSS pass, for
+        // example when another window opens. That made the "Login" link in
+        // the header change its size after opening Settings or Login.
         applyToNode(scene.getRoot());
     }
 
@@ -203,6 +175,13 @@ public final class Theme {
     }
 
     private static void styleNode(Node node) {
+        // Replace the system default font of controls with the bundled base
+        // font, keeping the size and weight of the control's own font. This
+        // must be done in code (not via CSS) so per-control font sizes set in
+        // FXML or by button panes survive later CSS passes.
+        if (node instanceof Labeled || node instanceof TextInputControl) {
+            applyBaseFont(node);
+        }
         if (node instanceof Text && !(node.getParent() instanceof javafx.scene.control.Control)) {
             // Text nodes placed in layout panes are not part of any control
             // skin: give them the base font. Do not rely on baseFontFamily
@@ -289,18 +268,23 @@ public final class Theme {
      * a non-system family (monospace, custom) are left alone.
      */
     private static void applyBaseFont(Node node) {
-        if (baseFontFamily == null) {
-            return;
-        }
         if (node instanceof Labeled) {
             // The text of a Labeled control is rendered by its skin with the
             // control font. Keep that font in the control so the skin does
             // not fall back to the system font after the first CSS pass.
+            // withBaseFamily() loads the bundled fonts on demand and leaves
+            // non-system (custom) fonts untouched.
             Labeled labeled = (Labeled) node;
-            labeled.setFont(withBaseFamily(labeled.getFont()));
+            javafx.scene.text.Font adapted = withBaseFamily(labeled.getFont());
+            if (adapted != labeled.getFont()) {
+                labeled.setFont(adapted);
+            }
         } else if (node instanceof TextInputControl) {
             TextInputControl input = (TextInputControl) node;
-            input.setFont(withBaseFamily(input.getFont()));
+            javafx.scene.text.Font adapted = withBaseFamily(input.getFont());
+            if (adapted != input.getFont()) {
+                input.setFont(adapted);
+            }
         }
     }
 

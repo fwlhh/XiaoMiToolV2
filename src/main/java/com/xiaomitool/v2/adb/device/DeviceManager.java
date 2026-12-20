@@ -172,4 +172,8 @@ public class DeviceManager {
     public static void removeMessageReceiver(MessageReceiver receiver) {
         messageReceivers.remove(receiver);
     }
+
+    public static void clearMessageReceivers() {
+        messageReceivers.clear();
+    }
 }

@@ -114,6 +114,7 @@
 <string id="procedure_exc_details">Error type: %s\nError description: %s</string>
 <string id="cancel">Cancel</string>
 <string id="step_back">Step back</string>
+<string id="back_to_start">← Back to start</string>
 <string id="driver_fixing_mtp">Fixing MTP driver issues</string>
 <string id="driver_installing">Installing driver %s</string>
 <string id="fetching_download_url">Fetching download url</string>

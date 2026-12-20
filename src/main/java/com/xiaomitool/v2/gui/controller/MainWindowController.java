@@ -9,8 +9,11 @@ import com.xiaomitool.v2.gui.theme.Theme;
 import com.xiaomitool.v2.gui.visual.VisiblePane;
 import com.xiaomitool.v2.language.LRes;
 import com.xiaomitool.v2.utility.utils.InetUtils;
+import javafx.application.Platform;
 import javafx.event.EventHandler;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
@@ -18,6 +21,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 public class MainWindowController extends DefaultController {
@@ -34,6 +38,8 @@ public class MainWindowController extends DefaultController {
     private Label LOGIN_NUMBER, VERSION_NUMBER, TEXT_TRANSLATED_BY;
     @FXML
     private BorderPane BORDER_PANE;
+    private Hyperlink BACK_LINK;
+    private StackPane BACK_HOLDER;
     private String translateUrl = null;
 
     public MainWindowController() {
@@ -78,6 +84,9 @@ public class MainWindowController extends DefaultController {
         LOGIN_LINK.setText(LRes.LOGIN.toString());
         TRANSLATED_LINK.setTextFill(Theme.ACCENT_HOVER);
         LOGIN_LINK.setTextFill(Theme.ACCENT_HOVER);
+        if (BACK_LINK != null) {
+            BACK_LINK.setText(LRes.BACK_TO_START.toString());
+        }
         GuiUtils.tooltip(IMG_SETTINGS, LRes.TIP_WINDOW_SETTINGS);
         translateUrl = LRes.TRANSLATOR_URL.toString();
     }
@@ -85,7 +94,45 @@ public class MainWindowController extends DefaultController {
     private void initVisiblePane() {
         VisiblePane pane = new VisiblePane();
         WindowManager.setMainVisiblePane(pane);
-        BORDER_PANE.setCenter(pane.getPane());
+        // The back link floats at the top-left of the content area, so it
+        // stays reachable on every section screen without changing the
+        // layout of the individual screens. It is shown only when there is
+        // something to go back to (see WindowManager.setBackVisible).
+        BACK_LINK = new Hyperlink(LRes.BACK_TO_START.toString());
+        BACK_LINK.setId("BACK_LINK");
+        BACK_LINK.setFont(Theme.font(14));
+        BACK_LINK.setPadding(new Insets(5, 12, 5, 12));
+        BACK_LINK.setBackground(Theme.fill(Theme.SURFACE_ALT, 10));
+        BACK_LINK.setFocusTraversable(false);
+        BACK_LINK.setVisible(false);
+        BACK_LINK.setManaged(false);
+        BACK_LINK.setOnMouseClicked(event -> WindowManager.goBackToStart());
+        HBox backBox = new HBox(BACK_LINK);
+        backBox.setAlignment(Pos.TOP_LEFT);
+        backBox.setPadding(new Insets(8, 0, 0, 8));
+        backBox.setPickOnBounds(false);
+        BACK_HOLDER = new StackPane(backBox);
+        BACK_HOLDER.setAlignment(Pos.TOP_LEFT);
+        BACK_HOLDER.setPickOnBounds(false);
+        StackPane wrapper = new StackPane(pane.getPane(), BACK_HOLDER);
+        BORDER_PANE.setCenter(wrapper);
+    }
+
+    /** Shows or hides the "back to start" link (safe from any thread). */
+    public void setBackVisible(boolean visible) {
+        if (BACK_LINK == null || BACK_HOLDER == null) {
+            return;
+        }
+        Runnable action = () -> {
+            BACK_LINK.setVisible(visible);
+            BACK_LINK.setManaged(visible);
+            BACK_HOLDER.setVisible(visible);
+        };
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
     }
 
     private void initDisclaimer() {

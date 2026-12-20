@@ -115,6 +115,7 @@
 <string id="procedure_exc_details">Қате түрі: %1$s\nҚате сипаттамасы: %2$s</string>
 <string id="cancel">Бас тарту</string>
 <string id="step_back">Артқа</string>
+<string id="back_to_start">← Басына оралу</string>
 <string id="driver_fixing_mtp">MTP драйверінің мәселелерін түзету</string>
 <string id="driver_installing">%1$s драйвері орнатылуда</string>
 <string id="fetching_download_url">Жүктеу сілтемесі алынуда</string>
